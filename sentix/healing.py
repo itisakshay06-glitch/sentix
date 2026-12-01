@@ -33,7 +33,7 @@ class Healer:
                 if cap is None:
                     raise CapabilityDenied("capability required")
                 self.capabilities.authorize(cap, cmd.action, cmd.ip)
-            addr = self.policy.check(cmd.action, cmd.ip)
+            addr = self.policy.check(cmd.action, cmd.ip, ctx=ctx)
         except (RejectedCommand, PolicyViolation, CapabilityDenied) as e:
             self.audit.append({"result": "rejected", "action": cmd.action, "ip": cmd.ip,
                                "cap_id": cap_id, "reason": str(e)})

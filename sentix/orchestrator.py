@@ -15,6 +15,7 @@ from .agent import Alert, AnthropicAgent
 from .capability import mint
 from .guard import AuditLog, Signer, sign_command
 from .healing import Healer
+from .policy import AlertContext
 from .taint import Tainted, TaintViolation, declassify_ip
 
 
@@ -65,4 +66,4 @@ class Orchestrator:
 
         # 3. Sign the proposal as a command and hand it to Guard with the token.
         cmd = sign_command(self.signer, proposal.action, ip, secrets.token_hex(8))
-        return self.healer.handle(cmd, cap)
+        return self.healer.handle(cmd, cap, AlertContext(alert.rule, alert.severity))
