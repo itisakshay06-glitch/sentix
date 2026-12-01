@@ -133,7 +133,14 @@ def generate(seed: int, windows: range, persistent_c2: bool = True
     return flows, kinds
 
 
-def build_graph(flows: list[Flow], kinds: dict[str, str], tor: set[str], use_tor: bool = True) -> Graph:
+EXTRA_FEATURES = ["log_n_tiny", "log_n_rejected"]
+
+
+def build_graph(flows: list[Flow], kinds: dict[str, str], tor: set[str], use_tor: bool = True,
+                count_features: bool = False) -> Graph:
+    """count_features=True appends ABSOLUTE counts of tiny and rejected flows. Padding with benign
+    traffic dilutes averages and fractions but cannot lower these counts, because an attacker can add
+    flows, not erase the malicious ones."""
     nodes = sorted({f[0] for f in flows} | {f[1] for f in flows})
     idx = {n: i for i, n in enumerate(nodes)}
     n = len(nodes)
@@ -164,6 +171,8 @@ def build_graph(flows: list[Flow], kinds: dict[str, str], tor: set[str], use_tor
     X = np.column_stack([np.log1p(out_c), np.log1p(in_c), np.log1p([len(s) for s in peers]),
                          np.log1p([len(s) for s in ports]), lb / cnt, lp / cnt, tiny / cnt, rej / cnt,
                          is_int, tor_flag])
+    if count_features:
+        X = np.column_stack([X, np.log1p(tiny), np.log1p(rej)])
     rows, cols = zip(*edges) if edges else ([], [])
     adj = sparse.csr_matrix((np.ones(len(rows)), (rows, cols)), shape=(n, n))
     deg = np.asarray(adj.sum(axis=1)).ravel()

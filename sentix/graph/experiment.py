@@ -100,31 +100,35 @@ def to_alerts(g: Graph, score: np.ndarray, threshold: float = 0.8, limit: int = 
     return out
 
 
+SEEDS = 10
+
+
 def main() -> None:
+    from ..bench.stats import bootstrap_ci, fmt
     results = {}
     for use_tor in (True, False):
-        runs = [run_models(seed, use_tor) for seed in range(3)]
+        runs = [run_models(seed, use_tor) for seed in range(SEEDS)]
         agg = {}
         for model in ("rf", "gnn"):
             keys = ("precision", "recall", "f1", "pr_auc", "roc_auc")
-            agg[model] = {k: round(float(np.mean([r[model][k] for r in runs])), 3) for k in keys}
+            agg[model] = {k: bootstrap_ci([r[model][k] for r in runs]) for k in keys}
             agg[model]["recall_by_kind"] = {
-                kd: round(float(np.mean([r[model]["recall_by_kind"][kd] for r in runs
-                                         if r[model]["recall_by_kind"][kd] is not None])), 3)
+                kd: bootstrap_ci([r[model]["recall_by_kind"][kd] for r in runs
+                                  if r[model]["recall_by_kind"][kd] is not None])
                 for kd in ("scanner", "brute", "c2", "stealth")}
         results["with_tor_feature" if use_tor else "without_tor_feature"] = agg
-    print("\nSIMULATED data; mean of 3 seeds; train windows 0-5, test windows 6-9 (separate graph)\n")
+    print(f"\nSIMULATED data; {SEEDS} seeds; mean [95% bootstrap CI]; train windows 0-5, test 6-9 (separate graph)\n")
     for name, agg in results.items():
         print(f"== {name} ==")
-        print(f"{'':6}{'prec':>7}{'recall':>8}{'f1':>7}{'pr_auc':>8}{'roc_auc':>9}   recall by pattern")
+        print(f"{'':5}{'precision':>20}{'recall':>20}{'pr_auc':>20}{'stealth recall':>20}")
         for model in ("rf", "gnn"):
             a = agg[model]
-            rk = "  ".join(f"{k}={v:.2f}" for k, v in a["recall_by_kind"].items())
-            print(f"{model:6}{a['precision']:>7}{a['recall']:>8}{a['f1']:>7}{a['pr_auc']:>8}{a['roc_auc']:>9}   {rk}")
+            print(f"{model:5}{fmt(a['precision'], digits=2):>20}{fmt(a['recall'], digits=2):>20}"
+                  f"{fmt(a['pr_auc'], digits=2):>20}{fmt(a['recall_by_kind']['stealth'], digits=2):>20}")
         print()
     os.makedirs("results", exist_ok=True)
     with open(os.path.join("results", "graph.json"), "w", encoding="utf-8") as f:
-        json.dump(results, f, indent=2)
+        json.dump(results, f, indent=2, default=list)
     print("Saved results\\graph.json")
 
 
