@@ -36,7 +36,7 @@ Work proceeds top to bottom. A step is done only when its exit criterion is met.
 - [x] 4.1 Simulated flows + random-forest baseline (real datasets not used)
 - [x] 4.2 Graph builder
 - [x] 4.3 NumPy GraphSAGE (gradient-checked), time-split evaluation
-- [x] 4.4 Tor-exit feature, measured: it did not help the GNN
+- [x] 4.4 Tor-exit feature, measured over 10 seeds: no detectable effect (confidence intervals overlap)
 - [x] 4.5 Occlusion explanations + alerts into Guard
 
 ## Hardening program (H1-H5)
