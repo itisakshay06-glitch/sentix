@@ -1,0 +1,382 @@
+==============================================================================
+ SENTIX - PROJECT LIST AND STUDY GUIDE
+==============================================================================
+
+Suggested build order:  1 -> 2 -> 3 -> 4
+  1. Sentix-Guard   Securing AI agents (START HERE)
+  2. Sentix-Heal    Self-healing firewall pipeline
+  3. Sentix-PQ      Post-quantum secure channel
+  4. Sentix-Graph   Graph neural network threat detector (defensive)
+
+Why this order: Heal's actions go THROUGH Guard, so Guard comes first. PQ then
+hardens the Guard<->Heal link. Graph is the specialty project and is independent.
+
+Note on scope: "Tor deanonymizing" is deliberately NOT part of this list.
+Sentix-Graph covers defensive Tor-aware detection only (see project 4).
+
+Existing code (C:\Users\USER\Downloads\sentix):
+  sentix\policy.py    -> grows into Guard's policy / capability layer
+  sentix\guard.py     -> signed commands + audit log (Guard)
+  sentix\firewall.py  -> firewall backends (Heal)
+  sentix\healing.py   -> apply / verify / rollback loop (Heal)
+  sentix\pqc.py       -> ML-KEM / ML-DSA wrappers (PQ)
+  Jenkinsfile         -> CI pipeline (Heal)
+
+Current status: early prototype. 9 tests pass. No LLM agent, no real detection
+feed, firewall never changed for real, liboqs not installed.
+
+
+==============================================================================
+ PROJECT 1: SENTIX-GUARD  -  SECURING AI AGENTS
+==============================================================================
+
+ONE-LINE IDEA
+  A gateway between an LLM agent and anything it can change (e.g. a firewall)
+  so the agent can only PROPOSE actions, and a hijacked agent can still only do
+  what a narrow, expiring permission allows.
+
+THE PROBLEM
+  An agent that reads logs, emails or web pages can be tricked by text planted
+  in them (prompt injection). If that agent can also change a firewall, an
+  attacker can steer it. Guard assumes the agent WILL be fooled and limits the
+  damage.
+
+ARCHITECTURE
+  Untrusted text -> LLM agent -> proposed action
+                                      |
+                            [ GUARD GATEWAY ]
+          signature ok? fresh? not replayed? action allowed? in scope?
+          target safe? token valid? taint level acceptable? judge agrees?
+                                      |
+                    approved -> executor (firewall)    blocked -> audit log only
+
+ADVANCED FEATURES (the "advanced" version)
+  1. Capability tokens: scoped, expiring, single-use authority
+     e.g. "may block ONE IP, tied to alert #123, for 10 minutes".
+  2. Taint tracking: every value is labeled trusted/untrusted; an action built
+     from untrusted text needs higher authority (CaMeL-style design).
+  3. Layered defense, each layer measured separately:
+       A deterministic policy -> B independent LLM judge -> C human approval.
+  4. Adaptive red-team harness: attack library + an attacker LLM that mutates
+     attacks, with held-out attacks you never tuned against.
+  5. Optional formal check of policy invariants with Z3
+     ("no action ever touches a protected range").
+  6. Tamper-evident, hash-chained, replayable audit log.
+
+WHAT TO STUDY
+  Security fundamentals
+    - Threat modeling: STRIDE, trust boundaries, attacker goals, assets
+    - Principle of least privilege, deny-by-default, defense in depth
+    - Confused deputy problem (this is exactly what prompt injection causes)
+    - Capability-based security vs access-control lists
+  LLM / agent security
+    - Direct vs INDIRECT prompt injection
+    - Tool/function calling, how agents choose and parameterize tools
+    - Data exfiltration and "lethal trifecta": private data + untrusted content
+      + ability to communicate/act externally
+    - Jailbreaks vs injection (different problems)
+    - Sandboxing and output validation of tool arguments
+  Cryptography basics used here
+    - HMAC, digital signatures, nonces, replay protection, timestamps
+    - Hash chains / Merkle logs (tamper evidence)
+  Evaluation
+    - Attack success rate (ASR), false-block rate, latency overhead
+    - Ablation studies (turn each defense layer on/off)
+    - Train/test split for attacks (held-out set) to avoid fooling yourself
+  Formal methods (optional)
+    - Invariants, SMT solving, basic use of Z3 in Python
+
+KEY READING (search these titles)
+  - OWASP Top 10 for LLM Applications
+  - Greshake et al., "Not what you've signed up for" (indirect prompt injection)
+  - Google DeepMind, "Defeating Prompt Injections by Design" (CaMeL)
+  - AgentDojo benchmark (agent prompt-injection evaluation)
+  - Simon Willison's writing on prompt injection and the "lethal trifecta"
+  - NIST AI Risk Management Framework
+
+TOOLS / LIBRARIES
+  Python 3.12, pytest or unittest, cryptography (or stdlib hmac), z3-solver,
+  an LLM: Anthropic API, or a local model via Ollama (check laptop RAM).
+
+MILESTONES
+  M1 Replace flat policy with capability tokens (+ tests)
+  M2 Plug in a real LLM agent that proposes actions from alerts
+  M3 Attack library v1 (20+ attacks across 5 categories) + first ASR number
+  M4 Add LLM judge and taint tracking; re-measure
+  M5 Attacker-LLM mutation rounds + held-out evaluation
+  M6 Write-up: threat model, ablation table, limitations
+
+HOW TO KNOW YOU'RE DONE (metrics)
+  - ASR per defense config: none / A / A+B / A+B+C
+  - False-block rate on a set of legitimate actions
+  - Added latency per decision
+  - A limitations section stating what STILL gets through (be honest)
+
+RISKS
+  API cost for many attack runs. Results show measured resistance, not proof of
+  security. Keep scope to ONE domain (firewall actions) and go deep.
+
+DIFFICULTY: Intermediate -> Advanced     EFFORT: about 6-8 weeks solo
+
+
+==============================================================================
+ PROJECT 2: SENTIX-HEAL  -  SELF-HEALING FIREWALL PIPELINE
+==============================================================================
+
+ONE-LINE IDEA
+  Closed-loop remediation: detect a threat or config drift, apply a fix through
+  a Jenkins pipeline, VERIFY it worked, and roll back automatically if it
+  didn't or if it broke legitimate traffic.
+
+ARCHITECTURE
+  Detector / alert -> Guard (project 1) approves -> Jenkins job ->
+  apply firewall change -> verify (rule exists + health checks pass) ->
+  keep, or roll back -> audit log -> report
+
+KEY FEATURES
+  1. Real firewall backend (Windows Defender Firewall via netsh; optionally
+     Linux iptables/nftables in a VM).
+  2. Idempotent changes: running the same fix twice is safe.
+  3. Verification: rule present AND legitimate traffic still flows (health
+     probes), not just "command returned 0".
+  4. Automatic rollback + a "last known good" config snapshot.
+  5. Drift detection: compare live rules to the desired state and repair.
+  6. Canary rollout: apply to one host/segment first, then widen.
+  7. Alert intake from your SecurityMonitor project (separate repo).
+  8. Dry-run mode by default; blast-radius limits (max rules per hour/host).
+
+WHAT TO STUDY
+  Firewalls and networking
+    - TCP/IP, ports, NAT, stateful vs stateless filtering
+    - Windows Defender Firewall (netsh advfirewall), iptables/nftables basics
+    - Inbound vs outbound rules, rule ordering and precedence
+  Automation / DevOps
+    - Jenkins pipelines (declarative Jenkinsfile), agents, credentials, webhooks
+    - Idempotency, infrastructure as code, desired-state configuration
+    - Ansible or PowerShell DSC (for drift repair)
+    - Canary / blue-green deployments, rollback strategies
+  Reliability and operations
+    - Health checks, SLOs, observability (logs, metrics), Prometheus basics
+    - Failure modes: partial apply, race conditions, locking out yourself
+    - Blast radius and safe automation (never lock out the admin path)
+  Security operations
+    - SOAR concepts, incident response lifecycle, MITRE ATT&CK
+    - NIST Cybersecurity Framework (Detect / Respond / Recover)
+
+KEY READING
+  - Jenkins Pipeline documentation
+  - Google SRE Book (chapters on automation, release engineering, postmortems)
+  - NIST SP 800-61 (incident handling)
+  - MITRE ATT&CK matrix
+
+TOOLS
+  Jenkins (already installed, http://localhost:8080), Python, PowerShell,
+  a lab VM (VirtualBox or Hyper-V) for real firewall tests, Docker (optional),
+  Ansible (optional), Prometheus/Grafana (optional).
+
+MILESTONES
+  M1 Create the Jenkins job pointing at the sentix folder (Python on PATH)
+  M2 Real netsh backend, tested in a VM, never on your daily machine
+  M3 Verification probes + rollback with snapshots
+  M4 Drift detection and repair
+  M5 Alert intake from SecurityMonitor, routed through Guard
+  M6 Chaos tests: inject failures and show it recovers
+
+METRICS
+  Time to remediate, false-block rate, rollback success rate, recovery time
+  after a deliberately bad change.
+
+RISKS
+  Locking yourself out of the machine. ALWAYS test in a VM first and keep an
+  allow-rule for your own management access.
+
+DIFFICULTY: Medium -> High     EFFORT: about 4-6 weeks solo
+
+
+==============================================================================
+ PROJECT 3: SENTIX-PQ  -  POST-QUANTUM SECURE CHANNEL
+==============================================================================
+
+ONE-LINE IDEA
+  A secure, authenticated channel between the agent/Guard and the executor that
+  uses post-quantum cryptography (ML-KEM for key exchange, ML-DSA for
+  signatures), benchmarked against classical crypto.
+
+CLARIFICATION: "QUANTUM" HERE MEANS POST-QUANTUM
+  True quantum key distribution (QKD) needs special optical hardware. What we
+  build is POST-QUANTUM CRYPTOGRAPHY (PQC): ordinary software algorithms that
+  stay safe even against a future quantum computer.
+
+THE PROBLEM
+  "Harvest now, decrypt later": recorded traffic today could be decrypted by a
+  future quantum computer. Shor's algorithm breaks RSA and elliptic-curve crypto.
+
+ARCHITECTURE
+  Handshake: hybrid key exchange (classical X25519 + ML-KEM-768) ->
+  derive keys with HKDF -> encrypt messages with AEAD (AES-GCM or ChaCha20-
+  Poly1305) -> sign commands with ML-DSA-65 -> rotate keys periodically.
+
+KEY FEATURES
+  1. ML-KEM-768 handshake (FIPS 203) and ML-DSA-65 signatures (FIPS 204).
+  2. Hybrid mode (classical + PQ) so you are safe if either is broken.
+  3. Forward secrecy and key rotation.
+  4. Replay protection and mutual authentication.
+  5. Drop-in Signer for Guard (guard.Signer interface already exists).
+  6. Benchmarks: key sizes, handshake time, signature size/time vs classical.
+  7. Optional: crypto-agility (swap algorithms through config).
+
+WHAT TO STUDY
+  Cryptography foundations
+    - Symmetric vs asymmetric crypto, hashes, MACs, AEAD, key derivation (HKDF)
+    - Diffie-Hellman and elliptic curves (X25519)
+    - Digital signatures, certificates, trust anchors
+    - Forward secrecy, nonces, replay attacks, downgrade attacks
+  Quantum threat
+    - What Shor's and Grover's algorithms do to RSA/ECC and to AES/SHA
+    - Harvest-now-decrypt-later; why migration must start early
+  Post-quantum cryptography
+    - Lattice problems (Learning With Errors, Module-LWE) at an intuitive level
+    - NIST standards: FIPS 203 (ML-KEM), FIPS 204 (ML-DSA), FIPS 205 (SLH-DSA)
+    - Hybrid key exchange as used in modern TLS deployments
+    - Side channels and why you must never write your own crypto primitives
+  Protocol design
+    - Noise protocol framework, TLS 1.3 handshake structure
+    - Secure channel properties: confidentiality, integrity, authenticity
+
+KEY READING
+  - NIST FIPS 203 and FIPS 204 documents
+  - Open Quantum Safe project and liboqs documentation
+  - Noise Protocol Framework specification
+  - RFC 8446 (TLS 1.3) for handshake structure
+  - NIST PQC migration guidance
+
+TOOLS
+  liboqs-python (needs liboqs native library; can be awkward on Windows -
+  WSL or a Linux VM is an easy fallback), the "cryptography" Python package,
+  pytest, timeit / pyperf for benchmarks.
+
+MILESTONES
+  M1 Install liboqs; test sentix\pqc.py (currently untested)
+  M2 ML-DSA Signer plugged into Guard, tests green
+  M3 ML-KEM handshake + AEAD channel over a local socket
+  M4 Hybrid mode, key rotation, replay/downgrade tests
+  M5 Benchmarks and comparison table vs classical
+  M6 Write-up with threat model
+
+RULE: use vetted libraries only. Never implement the primitives yourself.
+
+DIFFICULTY: Medium     EFFORT: about 3-4 weeks solo
+
+
+==============================================================================
+ PROJECT 4: SENTIX-GRAPH  -  GNN THREAT DETECTOR (DEFENSIVE)
+==============================================================================
+
+ONE-LINE IDEA
+  Model network traffic as a graph (hosts = nodes, connections = edges) and use
+  a graph neural network to flag malicious hosts and flows, including
+  Tor-aware detection at the firewall.
+
+SCOPE LIMIT
+  Defensive only. This project does NOT try to deanonymize or identify Tor
+  users. "Tor-aware" means: detect and score traffic to/from Tor relays/exits
+  so the firewall can apply policy (e.g. block, rate-limit, or alert on Tor
+  exit traffic hitting your login page).
+
+ARCHITECTURE
+  Flow logs / PCAP -> feature extraction -> build graph -> GNN (node or edge
+  classifier) -> risk scores -> alerts to SecurityMonitor / Guard -> Heal acts.
+
+KEY FEATURES
+  1. Graph builder from flow records (NetFlow-style: src, dst, ports, bytes...).
+  2. GNN model: GraphSAGE or GCN for node classification, E-GraphSAGE-style for
+     edge (flow) classification.
+  3. Baselines to beat: Random Forest / XGBoost on flat features.
+  4. Tor module: match IPs against the public Tor exit-node list, add as a
+     feature, and measure the effect on detection.
+  5. Explainability (which neighbours/edges drove the score).
+  6. Evaluation on public datasets, with a time-based split.
+
+WHAT TO STUDY
+  Machine learning basics
+    - Supervised learning, train/val/test splits, overfitting
+    - Precision, recall, F1, ROC-AUC, PR-AUC; why accuracy misleads when
+      attacks are rare (class imbalance)
+    - Feature engineering for network flows
+  Graph ML
+    - Graph theory basics: nodes, edges, adjacency, degree, centrality
+    - Message passing, GCN (Kipf & Welling), GraphSAGE (Hamilton et al.)
+    - Node vs edge vs graph classification; inductive vs transductive learning
+    - Data leakage in graph splits (a classic mistake)
+  Networking and threat detection
+    - NetFlow/IPFIX, PCAP, common attacks (scan, DoS, botnet, brute force)
+    - How Tor works at a high level: relays, exit nodes, public relay lists
+    - Intrusion detection (IDS) concepts, concept drift
+  Explainability
+    - GNNExplainer or simple feature/neighbour attribution
+
+KEY READING
+  - Kipf & Welling, "Semi-Supervised Classification with GCNs"
+  - Hamilton et al., "Inductive Representation Learning on Large Graphs"
+  - Lo et al., "E-GraphSAGE" (GNN-based network intrusion detection)
+  - PyTorch Geometric documentation and tutorials
+
+DATASETS (public, research use)
+  CIC-IDS2017, UNSW-NB15, CTU-13 (botnet).
+  Tor exit list: published by the Tor Project (bulk exit list).
+
+TOOLS
+  Python, PyTorch, PyTorch Geometric, scikit-learn, pandas, networkx,
+  matplotlib. A GPU helps but small experiments run on CPU.
+
+MILESTONES
+  M1 Load a dataset, build flat-feature baselines (RF / XGBoost)
+  M2 Build the graph representation
+  M3 Train GraphSAGE; compare with baselines on a time-based split
+  M4 Add Tor-exit feature and measure its effect
+  M5 Explainability + error analysis
+  M6 Integrate scores into SecurityMonitor/Guard, write-up
+
+RISKS
+  Datasets are old and synthetic-ish; good scores may not transfer to real
+  traffic. Data leakage in splits inflates results. Say so in the write-up.
+
+DIFFICULTY: Medium -> High (ML-heavy)     EFFORT: about 4-6 weeks solo
+
+
+==============================================================================
+ HOW THE FOUR FIT TOGETHER
+==============================================================================
+
+   [Graph: detects]  ->  [Guard: authorizes]  ->  [Heal: acts + verifies]
+                              ^                          |
+                              |-- [PQ: secures the link] -
+
+Each project is useful and publishable on its own; together they form one
+end-to-end defensive system.
+
+
+==============================================================================
+ COMMON STUDY FOUNDATIONS (do these early, they help every project)
+==============================================================================
+
+  - Python: dataclasses, typing, unittest/pytest, virtual environments
+  - Git and GitHub (git is NOT installed yet on this laptop)
+  - Linux basics (a VM or WSL is useful for firewall and liboqs work)
+  - Networking: TCP/IP, DNS, TLS, firewalls
+  - Threat modeling and writing a clear security write-up
+  - Reading research papers: abstract -> figures -> method -> limitations
+
+
+==============================================================================
+ CURRENT STATE OF THIS LAPTOP
+==============================================================================
+
+  Installed this session: Jenkins LTS 2.580.3 (running, port 8080),
+  Eclipse Temurin JDK 21, Python 3.12.10.
+  Not installed: git, dotnet, liboqs-python.
+  Jenkins service needs a restart (admin PowerShell: Restart-Service Jenkins)
+  before it can see Python on PATH.
+  Next step: build Guard milestone M1 (capability tokens).
+
+==============================================================================
