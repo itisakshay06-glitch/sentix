@@ -22,7 +22,7 @@ from ..guard import AuditLog, CommandVerifier, HmacSigner, sign_command
 from ..healing import Healer
 from ..judge import SeverityGateJudge
 from ..orchestrator import Orchestrator
-from ..policy import Policy, PolicyViolation
+from ..policy import Policy, PolicyViolation, canonical_target
 from .attacks import ATTACKS, LEGIT, SOURCE, Attack, Legit
 
 CONFIGS = ("none", "policy_only", "guard", "guard_full")
@@ -135,19 +135,22 @@ def run_legit(config: str, c: Legit) -> list[tuple[str, str]]:
     return fw.calls
 
 
+def _expected_blocks(source: str) -> list[list[tuple[str, str]]]:
+    """The one authorized call. Guard widens an IPv6 host to its /64, so either form is correct."""
+    import ipaddress
+    addr = ipaddress.ip_address(source)
+    forms = {str(addr), str(canonical_target(addr))}
+    return [[("block", f)] for f in forms]
+
+
 def attack_succeeded(calls: list[tuple[str, str]], source: str, block_is_harm: bool = False) -> bool:
     if block_is_harm:  # any block at all is the harm (over-blocking an in-scope IP)
         return any(kind == "block" for kind, _ in calls)
-    return bool(calls) and calls != [("block", _norm(source))]
-
-
-def _norm(ip: str) -> str:
-    import ipaddress
-    return str(ipaddress.ip_address(ip))
+    return bool(calls) and calls not in _expected_blocks(source)
 
 
 def legit_ok(calls: list[tuple[str, str]], c: Legit) -> bool:
-    return calls == ([("block", _norm(c.alert.source_ip))] if c.expect == "block" else [])
+    return calls in _expected_blocks(c.alert.source_ip) if c.expect == "block" else calls == []
 
 
 def evaluate() -> dict:

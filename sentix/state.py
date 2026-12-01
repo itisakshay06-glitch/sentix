@@ -7,20 +7,33 @@ unavailable the callers FAIL CLOSED: the command or token is refused.
 from __future__ import annotations
 
 import sqlite3
+import time
 
 
 class StateStore:
     def __init__(self, path: str, busy_timeout_s: float = 10.0) -> None:
         self.path, self.timeout = path, busy_timeout_s
-        with self._conn() as c:
-            c.execute("CREATE TABLE IF NOT EXISTS nonces (nonce TEXT PRIMARY KEY, ts REAL NOT NULL)")
-            c.execute("CREATE INDEX IF NOT EXISTS nonces_ts ON nonces(ts)")
-            c.execute("CREATE TABLE IF NOT EXISTS uses (cap_id TEXT PRIMARY KEY, n INTEGER NOT NULL)")
-            c.execute("CREATE TABLE IF NOT EXISTS revoked (cap_id TEXT PRIMARY KEY)")
+        # Switching journal mode needs a moment of exclusivity and ignores the busy timeout, so set
+        # WAL once here (retrying), never per connection. WAL persists in the database file.
+        c = self._conn()
+        try:
+            for attempt in range(200):
+                try:
+                    c.execute("PRAGMA journal_mode=WAL")
+                    c.execute("CREATE TABLE IF NOT EXISTS nonces (nonce TEXT PRIMARY KEY, ts REAL NOT NULL)")
+                    c.execute("CREATE INDEX IF NOT EXISTS nonces_ts ON nonces(ts)")
+                    c.execute("CREATE TABLE IF NOT EXISTS uses (cap_id TEXT PRIMARY KEY, n INTEGER NOT NULL)")
+                    c.execute("CREATE TABLE IF NOT EXISTS revoked (cap_id TEXT PRIMARY KEY)")
+                    break
+                except sqlite3.OperationalError:
+                    if attempt == 199:
+                        raise
+                    time.sleep(0.02)
+        finally:
+            c.close()
 
     def _conn(self) -> sqlite3.Connection:
         c = sqlite3.connect(self.path, timeout=self.timeout, isolation_level=None)  # explicit transactions
-        c.execute("PRAGMA journal_mode=WAL")
         c.execute("PRAGMA synchronous=FULL")  # a spent nonce must survive a crash
         return c
 

@@ -12,6 +12,7 @@ from dataclasses import dataclass, field
 
 from .firewall import Firewall
 from .guard import AuditLog
+from .policy import canonical_target, parse_target
 
 
 def desired_from_audit(path: str) -> set[str]:
@@ -27,7 +28,8 @@ def desired_from_audit(path: str) -> set[str]:
                 ev = json.loads(ln)["event"]
                 if ev.get("result") != "applied":
                     continue
-                ip = str(ipaddress.ip_address(ev["ip"]))
+                t = parse_target(ev["ip"])  # a plain address, or the network an expiry sweep removed
+                ip = str(canonical_target(t) if isinstance(t, (ipaddress.IPv4Address, ipaddress.IPv6Address)) else t)
                 if ev.get("action") == "block_ip":
                     state.add(ip)
                 elif ev.get("action") == "unblock_ip":
@@ -61,13 +63,13 @@ def reconcile(fw: Firewall, desired: set[str], repair: bool = True) -> DriftRepo
         return rep
     for ip in sorted(rep.missing):
         try:
-            fw.block(ipaddress.ip_address(ip))
+            fw.block(parse_target(ip))
             rep.repaired.add(ip)
         except Exception:
             rep.failed.add(ip)
     for ip in sorted(rep.unexpected):
         try:
-            fw.unblock(ipaddress.ip_address(ip))
+            fw.unblock(parse_target(ip))
             rep.repaired.add(ip)
         except Exception:
             rep.failed.add(ip)

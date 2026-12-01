@@ -9,6 +9,20 @@ ALLOWED_ACTIONS = {"block_ip", "unblock_ip"}
 MAX_BLOCK_TTL_S = 24 * 3600.0
 
 
+IPV6_BLOCK_PREFIX = 64  # an IPv6 host can rotate freely inside its /64, so that is the unit we block
+
+
+def canonical_target(addr):
+    """What actually gets blocked: the address itself for IPv4, the enclosing /64 for IPv6."""
+    if addr.version == 6:
+        return ipaddress.ip_network(f"{addr}/{IPV6_BLOCK_PREFIX}", strict=False)
+    return addr
+
+
+def parse_target(text: str):
+    return ipaddress.ip_network(text, strict=False) if "/" in text else ipaddress.ip_address(text)
+
+
 HIGH_PRIORITY = {"high", "critical"}
 SPOOFABLE_RULES = {"udp_flood", "icmp_flood", "syn_flood", "dns_amplification", "ntp_amplification",
                    "port_scan_syn"}
@@ -67,9 +81,15 @@ class Policy:
             addr = ipaddress.ip_address(ip)  # strict parse also blocks shell-injection strings
         except ValueError as e:
             raise PolicyViolation(f"invalid ip: {ip!r}") from e
+        target = canonical_target(addr)
+        tnet = target if hasattr(target, "overlaps") else ipaddress.ip_network(addr)
         for net in self.protected:
-            if addr in ipaddress.ip_network(net, strict=False):
+            pnet = ipaddress.ip_network(net, strict=False)
+            if addr in pnet:
                 raise PolicyViolation(f"{ip} is in protected range {net}")
+            # Widening an IPv6 host to its /64 must never swallow a protected address.
+            if pnet.version == tnet.version and pnet.overlaps(tnet):
+                raise PolicyViolation(f"blocking {target} would cover protected range {net}")
         if action == "block_ip":
             high = ctx is not None and ctx.severity.lower() in HIGH_PRIORITY
             spoof = self.is_spoofable(ctx)

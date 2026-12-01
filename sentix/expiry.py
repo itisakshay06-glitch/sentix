@@ -14,6 +14,7 @@ import threading
 import time
 
 from .guard import AuditLog
+from .policy import parse_target
 
 
 class BlockLedger:
@@ -62,7 +63,7 @@ def sweep(fw, ledger: BlockLedger, audit: AuditLog | None = None, now: float | N
     removed: list[str] = []
     for ip in ledger.due(now):
         try:
-            fw.unblock(ipaddress.ip_address(ip))
+            fw.unblock(parse_target(ip))
         except Exception as e:  # keep the entry; try again next sweep
             if audit:
                 audit.append({"result": "expire_failed", "action": "unblock_ip", "ip": ip,

@@ -26,16 +26,36 @@ class InMemoryFirewall:
         self.rules.discard(str(ip))
 
     def is_blocked(self, ip) -> bool:
-        return str(ip) in self.rules
+        if str(ip) in self.rules:
+            return True
+        if isinstance(ip, (ipaddress.IPv4Network, ipaddress.IPv6Network)):
+            return False
+        return any("/" in r and ip.version == ipaddress.ip_network(r).version and ip in ipaddress.ip_network(r)
+                   for r in self.rules)  # an address inside a blocked network is blocked
 
     def list_blocked(self) -> set[str]:
         return set(self.rules)
 
 
 def parse_netsh_rule_names(output: str, prefix: str) -> set[str]:
-    """Extract IPs from `netsh advfirewall firewall show rule name=all` output."""
+    """Extract targets from `netsh advfirewall firewall show rule name=all` output.
+
+    Language-independent: the field label ("Rule Name", "Regelname", ...) is localized, but the rule
+    name is always the FIRST line of a block and is followed by a dashed separator line. So match
+    "<any label>: <prefix><target>" only when a separator follows, which also stops a Description
+    line from faking a rule."""
     import re
-    return {m.group(1) for m in re.finditer(rf"^Rule Name:\s+{re.escape(prefix)}(\S+)\s*$", output, re.M)}
+    found: set[str] = set()
+    label = re.compile(rf"^[^:：]+[:：][ \t]+{re.escape(prefix)}(\S+)[ \t]*$")
+    for block in re.split(r"\n[ \t]*\n", output.replace("\r\n", "\n").strip("\n")):
+        lines = block.split("\n")
+        # A rule block is: first line = name, second line = dashed separator. Anything else
+        # (a Description line, a localized heading) is ignored.
+        if len(lines) >= 2 and re.fullmatch(r"-{5,}[ \t]*", lines[1]):
+            m = label.match(lines[0])
+            if m:
+                found.add(m.group(1))
+    return found
 
 
 class WindowsFirewall:

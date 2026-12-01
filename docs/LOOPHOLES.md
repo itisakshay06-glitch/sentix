@@ -10,8 +10,11 @@ that FAILED before the fix. Status is updated as fixes land.
 | 3 | **Response-induced DoS.** Floods with spoofed source IPs make the detector flag innocents; auto-response blocks them. | high | medium | rules whose source can be spoofed get a much smaller budget (3/h) and a 5-minute TTL | **bounded** (5 tests; cannot make a wrong detector right) |
 | 4 | **State lost on restart.** Replay nonces and capability use counts are in memory; restarting the service lets old commands and tokens be reused. | high | medium | SQLite-backed store consulted atomically, fails closed | **fixed** (`state.py`, 8 tests) |
 | 5 | **Audit log tail truncation and forks.** Deleting the last lines still verifies; two writers fork the chain. | medium-high | easy | cross-process lock + re-read head; signed checkpoints detect truncation and rewriting | **fixed** (8 tests; lost 9/180 entries before). Residual: entries after the latest checkpoint are not covered |
-| 6 | **Localized `netsh`.** `list_blocked` parses the English label `Rule Name:`; on other Windows languages drift repair sees nothing. | medium | trivial | label-agnostic parser | open |
-| 7 | **IPv6 /64 rotation.** Blocking one /128 is trivially bypassed by moving within the /64. | medium | easy | IPv6 targets block the enclosing /64 | open |
+| 6 | **Localized `netsh`.** `list_blocked` parses the English label `Rule Name:`; on other Windows languages drift repair sees nothing. | medium | trivial | block-structure parser, no language-specific label | **fixed** (tests with German, French, Japanese, English) |
+| 7 | **IPv6 /64 rotation.** Blocking one /128 is trivially bypassed by moving within the /64. | medium | easy | IPv6 targets block the enclosing /64; widening is refused if it would cover a protected address | **fixed** (6 tests) |
+
+Also found while fixing: the new state store re-set SQLite's WAL mode on every connection, which could raise
+`database is locked` under contention. Fixed (WAL set once at creation); the test file passes 8 repeated runs.
 
 ## Found but not fixed here (documented as open)
 
