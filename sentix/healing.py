@@ -35,16 +35,29 @@ class Healer:
                                "cap_id": cap_id, "reason": str(e)})
             return "rejected"
 
-        if cmd.action == "block_ip":
-            self.fw.block(addr)
-            if not (self.fw.is_blocked(addr) and self.health_check()):
-                # Self-heal: the fix broke something or did not apply, so undo it.
+        error = None
+        try:
+            if cmd.action == "block_ip":
+                self.fw.block(addr)
+                ok = self.fw.is_blocked(addr) and self.health_check()
+            else:
                 self.fw.unblock(addr)
-                self.audit.append({"result": "rolled_back", "action": cmd.action, "ip": cmd.ip,
-                                   "cap_id": cap_id})
-                return "rolled_back"
-        else:
-            self.fw.unblock(addr)
+                ok = True
+        except Exception as e:  # backend failure mid-change: treat as a failed change
+            ok, error = False, type(e).__name__
+
+        if not ok:
+            # Self-heal: the fix broke something, did not apply, or crashed halfway. Undo it.
+            try:
+                if cmd.action == "block_ip":
+                    self.fw.unblock(addr)
+                rolled = "rolled_back"
+            except Exception as e:
+                rolled = "rollback_failed"  # needs drift repair / a human; never pretend success
+                error = f"{error or ''}/{type(e).__name__}"
+            self.audit.append({"result": rolled, "action": cmd.action, "ip": cmd.ip,
+                               "cap_id": cap_id, "error": error})
+            return rolled
 
         self.audit.append({"result": "applied", "action": cmd.action, "ip": cmd.ip, "cap_id": cap_id})
         return "applied"
