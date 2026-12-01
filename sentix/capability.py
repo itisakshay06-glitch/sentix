@@ -72,8 +72,9 @@ def mint(signer: Signer, action: str, target: str, alert_id: str,
 class CapabilityChecker:
     """Verifies capabilities and enforces use limits and revocation. Thread-safe."""
 
-    def __init__(self, signer: Signer) -> None:
+    def __init__(self, signer: Signer, store=None) -> None:
         self.signer = signer
+        self.store = store  # optional StateStore: use counts and revocations that survive restarts
         self._uses: dict[str, int] = {}
         self._revoked: set[str] = set()
         self._lock = threading.Lock()
@@ -81,6 +82,8 @@ class CapabilityChecker:
     def revoke(self, cap_id: str) -> None:
         with self._lock:
             self._revoked.add(cap_id)
+        if self.store is not None:
+            self.store.revoke(cap_id)
 
     def authorize(self, cap: Capability, action: str, ip: str, now: float | None = None) -> None:
         """Raise CapabilityDenied unless `cap` permits `action` on `ip`. Consumes one use."""
@@ -106,6 +109,17 @@ class CapabilityChecker:
             raise CapabilityDenied("invalid ip or target") from e
         if addr not in net:  # also False for an IPv4/IPv6 mismatch
             raise CapabilityDenied(f"{ip} is outside capability scope {cap.target}")
+        if self.store is not None:
+            try:
+                if cap.cap_id in self._revoked or self.store.is_revoked(cap.cap_id):
+                    raise CapabilityDenied("revoked")
+                if not self.store.use_capability(cap.cap_id, cap.max_uses):
+                    raise CapabilityDenied("use limit reached")
+            except CapabilityDenied:
+                raise
+            except Exception as e:  # unavailable store: refuse rather than allow unlimited reuse
+                raise CapabilityDenied("state store unavailable (failing closed)") from e
+            return
         with self._lock:
             if cap.cap_id in self._revoked:
                 raise CapabilityDenied("revoked")

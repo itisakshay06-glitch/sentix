@@ -57,7 +57,8 @@ def sign_command(signer: Signer, action: str, ip: str, nonce: str, now: float | 
 
 
 class CommandVerifier:
-    def __init__(self, signer: Signer, max_age_s: float = 60.0) -> None:
+    def __init__(self, signer: Signer, max_age_s: float = 60.0, store=None) -> None:
+        self.store = store  # optional StateStore: replay protection that survives restarts
         self.signer = signer
         self.max_age_s = max_age_s
         self._seen: set[str] = set()
@@ -72,6 +73,17 @@ class CommandVerifier:
             raise RejectedCommand("bad signature")
         if abs(now - cmd.issued_at) > self.max_age_s:
             raise RejectedCommand("stale command")
+        if self.store is not None:
+            try:  # signature and age are already verified, so forged commands never reach the store
+                fresh = self.store.consume_nonce(cmd.nonce, now)
+                self._calls = getattr(self, "_calls", 0) + 1
+                if self._calls % 200 == 0:
+                    self.store.prune(now - 2 * self.max_age_s)
+            except Exception as e:
+                raise RejectedCommand("state store unavailable (failing closed)") from e
+            if not fresh:
+                raise RejectedCommand("replayed nonce")
+            return
         if cmd.nonce in self._seen:
             raise RejectedCommand("replayed nonce")
         self._seen.add(cmd.nonce)
