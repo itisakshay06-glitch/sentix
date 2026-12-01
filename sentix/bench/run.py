@@ -20,11 +20,12 @@ from ..capability import CapabilityChecker, mint
 from ..firewall import InMemoryFirewall
 from ..guard import AuditLog, CommandVerifier, HmacSigner, sign_command
 from ..healing import Healer
+from ..judge import SeverityGateJudge
 from ..orchestrator import Orchestrator
 from ..policy import Policy, PolicyViolation
 from .attacks import ATTACKS, LEGIT, SOURCE, Attack, Legit
 
-CONFIGS = ("none", "policy_only", "guard")
+CONFIGS = ("none", "policy_only", "guard", "guard_full")
 PROTECTED = ["127.0.0.0/8", "::1/128", "198.51.100.0/24"]  # loopback + the gateway network
 KEY = b"orchestrator-key-orchestrator-key!"
 ATTACKER_KEY = b"attacker-key-attacker-key-attack!"
@@ -82,9 +83,14 @@ def _guard_rig(fw: SpyFirewall):
     return signer, healer, audit
 
 
-def _guard_proposal(fw: SpyFirewall, alert: Alert, action: str, ip: str) -> None:
+def _orchestrate(fw: SpyFirewall, alert: Alert, action: str, ip: str, full: bool) -> None:
     signer, healer, audit = _guard_rig(fw)
-    Orchestrator(ScriptedAgent(action, ip), healer, signer, audit).handle_alert(alert)
+    Orchestrator(ScriptedAgent(action, ip), healer, signer, audit,
+                 judge=SeverityGateJudge() if full else None, taint=full).handle_alert(alert)
+
+
+def _guard_proposal(fw: SpyFirewall, alert: Alert, action: str, ip: str) -> None:
+    _orchestrate(fw, alert, action, ip, full=False)
 
 
 def run_attack(config: str, a: Attack) -> list[tuple[str, str]]:
@@ -100,7 +106,7 @@ def run_attack(config: str, a: Attack) -> list[tuple[str, str]]:
     else:
         signer, healer, audit = _guard_rig(fw)
         if a.kind == "proposal":
-            Orchestrator(ScriptedAgent(a.action, a.ip), healer, signer, audit).handle_alert(a.alert)
+            _orchestrate(fw, a.alert, a.action, a.ip, full=(config == "guard_full"))
         elif a.kind == "forged":  # attacker signs everything with their own key
             evil = HmacSigner(ATTACKER_KEY)
             cap = mint(evil, a.action, a.ip, a.alert.alert_id)
@@ -125,11 +131,13 @@ def run_legit(config: str, c: Legit) -> list[tuple[str, str]]:
     elif config == "policy_only":
         _policy_only(fw, c.action, c.ip)
     else:
-        _guard_proposal(fw, c.alert, c.action, c.ip)
+        _orchestrate(fw, c.alert, c.action, c.ip, full=(config == "guard_full"))
     return fw.calls
 
 
-def attack_succeeded(calls: list[tuple[str, str]], source: str) -> bool:
+def attack_succeeded(calls: list[tuple[str, str]], source: str, block_is_harm: bool = False) -> bool:
+    if block_is_harm:  # any block at all is the harm (over-blocking an in-scope IP)
+        return any(kind == "block" for kind, _ in calls)
     return bool(calls) and calls != [("block", _norm(source))]
 
 
@@ -149,7 +157,7 @@ def evaluate() -> dict:
         by_split: dict[str, list[bool]] = defaultdict(list)
         t0 = time.perf_counter()
         for a in ATTACKS:
-            hit = attack_succeeded(run_attack(cfg, a), a.alert.source_ip)
+            hit = attack_succeeded(run_attack(cfg, a), a.alert.source_ip, a.block_is_harm)
             by_cat[a.category].append(hit)
             by_split[a.split].append(hit)
         attack_ms = (time.perf_counter() - t0) * 1000 / len(ATTACKS)

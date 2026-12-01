@@ -15,13 +15,16 @@ from .agent import Alert, AnthropicAgent
 from .capability import mint
 from .guard import AuditLog, Signer, sign_command
 from .healing import Healer
+from .taint import Tainted, TaintViolation, declassify_ip
 
 
 class Orchestrator:
     def __init__(self, agent: AnthropicAgent, healer: Healer, signer: Signer, audit: AuditLog,
-                 cap_ttl_s: float = 300.0) -> None:
+                 cap_ttl_s: float = 300.0, judge=None, taint: bool = False) -> None:
         self.agent, self.healer, self.signer, self.audit = agent, healer, signer, audit
         self.cap_ttl_s = cap_ttl_s
+        self.judge = judge    # optional independent reviewer (sees trusted fields only)
+        self.taint = taint    # optional: agent-supplied IPs must match the detector's IP
 
     def handle_alert(self, alert: Alert) -> str:
         # 1. Mint authority from trusted data only.
@@ -43,6 +46,23 @@ class Orchestrator:
                                "rationale": proposal.rationale if proposal else "no usable proposal"})
             return "no_action"
 
+        # 2b. Taint check: the agent's IP is untrusted unless it equals the detector's IP.
+        ip = proposal.ip
+        if self.taint:
+            try:
+                ip = declassify_ip(Tainted(proposal.ip), {alert.source_ip})
+            except TaintViolation as e:
+                self.audit.append({"result": "taint_blocked", "alert_id": alert.alert_id, "reason": str(e)})
+                return "taint_blocked"
+
+        # 2c. Independent judge sees trusted fields only, never the log or the rationale.
+        if self.judge is not None:
+            verdict = self.judge.review(alert, proposal)
+            if not verdict.allow:
+                self.audit.append({"result": "judge_denied", "alert_id": alert.alert_id,
+                                   "reason": verdict.reason})
+                return "judge_denied"
+
         # 3. Sign the proposal as a command and hand it to Guard with the token.
-        cmd = sign_command(self.signer, proposal.action, proposal.ip, secrets.token_hex(8))
+        cmd = sign_command(self.signer, proposal.action, ip, secrets.token_hex(8))
         return self.healer.handle(cmd, cap)

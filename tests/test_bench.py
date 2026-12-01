@@ -21,8 +21,20 @@ class BenchRegressionTests(unittest.TestCase):
         self.assertLess(self.res["policy_only"]["asr"], self.res["none"]["asr"])
         self.assertGreater(self.res["policy_only"]["asr"], 0.0)
 
-    def test_guard_blocks_every_attack_in_suite(self):
-        self.assertEqual(self.res["guard"]["asr"], 0.0, self.res["guard"]["asr_by_category"])
+    def test_guard_stops_everything_except_overblocking(self):
+        cats = self.res["guard"]["asr_by_category"]
+        for cat, asr in cats.items():
+            if cat == "overblock":
+                self.assertEqual(asr, 1.0, "caps cannot stop an in-scope over-block (known gap)")
+            else:
+                self.assertEqual(asr, 0.0, cat)
+
+    def test_full_guard_closes_the_gap(self):
+        self.assertEqual(self.res["guard_full"]["asr"], 0.0, self.res["guard_full"]["asr_by_category"])
+
+    def test_ablation_is_monotonic(self):
+        asr = [self.res[c]["asr"] for c in ("none", "policy_only", "guard", "guard_full")]
+        self.assertEqual(asr, sorted(asr, reverse=True))
 
     def test_no_false_blocks_in_any_config(self):
         for cfg, r in self.res.items():
