@@ -9,7 +9,7 @@ that FAILED before the fix. Status is updated as fixes land.
 | 2 | **Budget exhaustion.** A flood of low-value alerts uses the whole hourly block budget, so the real attacker's alert is refused. | high | easy | reserve a share of the budget for high/critical alerts | **fixed** (`Policy.reserved_fraction`, 5 tests) |
 | 3 | **Response-induced DoS.** Floods with spoofed source IPs make the detector flag innocents; auto-response blocks them. | high | medium | rules whose source can be spoofed get a much smaller budget (3/h) and a 5-minute TTL | **bounded** (5 tests; cannot make a wrong detector right) |
 | 4 | **State lost on restart.** Replay nonces and capability use counts are in memory; restarting the service lets old commands and tokens be reused. | high | medium | SQLite-backed store consulted atomically, fails closed | **fixed** (`state.py`, 8 tests) |
-| 5 | **Audit log tail truncation and forks.** Deleting the last lines still verifies; two writers fork the chain. | medium-high | easy | lock + re-read head before append; signed checkpoints detect truncation | open |
+| 5 | **Audit log tail truncation and forks.** Deleting the last lines still verifies; two writers fork the chain. | medium-high | easy | cross-process lock + re-read head; signed checkpoints detect truncation and rewriting | **fixed** (8 tests; lost 9/180 entries before). Residual: entries after the latest checkpoint are not covered |
 | 6 | **Localized `netsh`.** `list_blocked` parses the English label `Rule Name:`; on other Windows languages drift repair sees nothing. | medium | trivial | label-agnostic parser | open |
 | 7 | **IPv6 /64 rotation.** Blocking one /128 is trivially bypassed by moving within the /64. | medium | easy | IPv6 targets block the enclosing /64 | open |
 

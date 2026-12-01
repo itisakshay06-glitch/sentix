@@ -5,12 +5,64 @@ ML-DSA signer (see pqc.py) for post-quantum signatures without touching callers.
 """
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import hmac
 import json
+import os
 import time
 from dataclasses import dataclass
 from typing import Protocol
+
+if os.name == "nt":
+    import msvcrt
+else:  # pragma: no cover
+    import fcntl
+
+_CKPT_DOMAIN = b"sentix-audit-ckpt-v1\n"
+
+
+def _ckpt_payload(rec: dict) -> bytes:
+    return json.dumps({"count": rec["count"], "head": rec["head"]}, sort_keys=True,
+                      separators=(",", ":")).encode()
+
+
+def _read_rows(path: str) -> list[dict]:
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            return [json.loads(ln) for ln in f if ln.strip()]
+    except FileNotFoundError:
+        return []
+
+
+@contextlib.contextmanager
+def _file_lock(path: str, timeout_s: float = 30.0):
+    """Exclusive cross-process lock on `<path>.lock`. Works between threads with separate handles too."""
+    f = open(path + ".lock", "a+b")
+    deadline = time.monotonic() + timeout_s
+    try:
+        while True:
+            try:
+                f.seek(0)
+                if os.name == "nt":
+                    msvcrt.locking(f.fileno(), msvcrt.LK_NBLCK, 1)
+                else:  # pragma: no cover
+                    fcntl.flock(f.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+                break
+            except OSError:
+                if time.monotonic() > deadline:
+                    raise TimeoutError("could not lock the audit log")
+                time.sleep(0.002)
+        try:
+            yield
+        finally:
+            f.seek(0)
+            if os.name == "nt":
+                msvcrt.locking(f.fileno(), msvcrt.LK_UNLCK, 1)
+            else:  # pragma: no cover
+                fcntl.flock(f.fileno(), fcntl.LOCK_UN)
+    finally:
+        f.close()
 
 
 class Signer(Protocol):
@@ -105,11 +157,57 @@ class AuditLog:
             return "0" * 64
 
     def append(self, event: dict) -> None:
-        body = {"ts": time.time(), "prev": self._last, "event": event}
-        h = hashlib.sha256(json.dumps(body, sort_keys=True).encode()).hexdigest()
-        with open(self.path, "a", encoding="utf-8") as f:
-            f.write(json.dumps({**body, "hash": h}) + "\n")
-        self._last = h
+        # Cross-process lock + re-read the head INSIDE it, so two writers can never fork the chain.
+        with _file_lock(self.path):
+            self._last = self._load_last()
+            body = {"ts": time.time(), "prev": self._last, "event": event}
+            h = hashlib.sha256(json.dumps(body, sort_keys=True).encode()).hexdigest()
+            with open(self.path, "a", encoding="utf-8") as f:
+                f.write(json.dumps({**body, "hash": h}) + "\n")
+                f.flush()
+                os.fsync(f.fileno())
+            self._last = h
+
+    # ---- signed checkpoints: detect truncation and rewriting of everything they cover ----
+    def write_checkpoint(self, signer: Signer) -> dict:
+        """Sign (entry count, head hash) and append it to `<log>.ckpt`. Keep a copy OFF this host."""
+        with _file_lock(self.path):
+            rows = _read_rows(self.path)
+            rec = {"count": len(rows), "head": rows[-1]["hash"] if rows else "0" * 64}
+            rec["sig"] = signer.sign(_CKPT_DOMAIN + _ckpt_payload(rec)).hex()
+            with open(self.path + ".ckpt", "a", encoding="utf-8") as f:
+                f.write(json.dumps(rec) + "\n")
+                f.flush()
+                os.fsync(f.fileno())
+        return rec
+
+    @staticmethod
+    def verify_with_checkpoint(path: str, signer: Signer) -> bool:
+        """Chain intact AND every signed checkpoint still matches the log. With no checkpoint file
+        this is just the chain check. Entries added after the latest checkpoint are not covered."""
+        if not AuditLog(path).verify():
+            return False
+        try:
+            with open(path + ".ckpt", "r", encoding="utf-8") as f:
+                ckpts = [json.loads(ln) for ln in f if ln.strip()]
+        except FileNotFoundError:
+            return True
+        except ValueError:
+            return False
+        rows = _read_rows(path)
+        for rec in ckpts:
+            try:
+                count, head, sig = int(rec["count"]), rec["head"], bytes.fromhex(rec["sig"])
+            except (KeyError, ValueError, TypeError):
+                return False
+            if not signer.verify(_CKPT_DOMAIN + _ckpt_payload({"count": count, "head": head}), sig):
+                return False                      # forged or edited checkpoint
+            if count > len(rows):
+                return False                      # the log is shorter than it once was
+            actual = rows[count - 1]["hash"] if count else "0" * 64
+            if actual != head:
+                return False                      # history under the checkpoint was rewritten
+        return True
 
     def verify(self) -> bool:
         prev = "0" * 64
@@ -118,8 +216,11 @@ class AuditLog:
                 for ln in f:
                     if not ln.strip():
                         continue
-                    rec = json.loads(ln)
-                    h = rec.pop("hash")
+                    try:
+                        rec = json.loads(ln)
+                        h = rec.pop("hash")
+                    except (ValueError, KeyError):
+                        return False
                     if rec["prev"] != prev:
                         return False
                     if hashlib.sha256(json.dumps(rec, sort_keys=True).encode()).hexdigest() != h:
