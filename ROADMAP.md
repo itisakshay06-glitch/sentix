@@ -38,3 +38,11 @@ Work proceeds top to bottom. A step is done only when its exit criterion is met.
 - [x] 4.3 NumPy GraphSAGE (gradient-checked), time-split evaluation
 - [x] 4.4 Tor-exit feature, measured: it did not help the GNN
 - [x] 4.5 Occlusion explanations + alerts into Guard
+
+## Hardening program (H1-H5)
+- [x] H1 Attack own system: 7 loopholes ranked in `docs/LOOPHOLES.md`, each reproduced by a failing test
+- [x] H2 Fixes, one commit per loophole (expiry, budget, spoof bound, durable state, audit lock + checkpoints, netsh locale, IPv6 /64)
+- [x] H3 Contributions: DoS blast-radius bound; graph evasion + conformal (mostly negative); Merkle transparency log
+- [x] H4 Confidence intervals: graph experiments use 10 and 5 seeds with bootstrap CIs; DoS result is deterministic (stated)
+- [x] H5 Write-up rewritten from regenerated numbers; unverified items listed in section 6
+- [ ] Open: Jenkins job (2.1) and real-firewall VM test (2.2) need you; real datasets, liboqs, literature survey not done

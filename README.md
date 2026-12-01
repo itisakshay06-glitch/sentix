@@ -48,3 +48,17 @@ Real firewall changes need an elevated process and `WindowsFirewall(dry_run=Fals
 2. LLM agent that proposes actions from alert context, under the guard above.
 3. Switch signing to ML-DSA and add ML-KEM encrypted agent-to-pipeline transport.
 4. Jenkins job triggered by webhook; `Jenkinsfile` here is the starting point.
+
+## Added during hardening (see docs/LOOPHOLES.md and docs/WRITEUP.md)
+
+| Module | Role |
+|---|---|
+| `sentix/expiry.py` | Every block has a TTL; `sweep()` removes expired rules; ledger survives restarts |
+| `sentix/state.py` | Atomic SQLite store for replay nonces, token use counts, revocations; fails closed |
+| `sentix/translog.py` | Merkle transparency log with inclusion/consistency proofs and an off-host `Witness` |
+| `sentix/judge.py`, `sentix/taint.py` | Independent judge (trusted fields only) and taint check |
+| `sentix/channel.py`, `sentix/pqc.py` | Hybrid X25519 + ML-KEM-768 channel, ML-DSA-65 signatures |
+| `sentix/graph/` | GraphSAGE host detector, evasion and conformal study (simulated data) |
+| `sentix/bench/` | Hijacked-agent benchmark, DoS bound, live-model and adaptive-attacker runs, PQ and stats |
+
+Regenerate every number in the write-up with `.\regenerate.ps1`.
