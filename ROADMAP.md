@@ -5,36 +5,36 @@ Work proceeds top to bottom. A step is done only when its exit criterion is met.
 ## Phase 0: Environment
 - [x] Jenkins, JDK 21, Python 3.12, Git
 - [x] Push to GitHub
-- [ ] Ollama + `qwen2.5:7b-instruct` pulled and answering — *exit: `ollama list` shows the model*
+- [~] Ollama installed; `qwen2.5:7b-instruct` downloading — *exit: `ollama list` shows the model*
 
 ## Phase 1: Sentix-Guard (secured agent)
 - [x] 1.1 Policy, signed commands, audit log
 - [x] 1.2 Capability tokens
 - [x] 1.3 Agent (Anthropic + Ollama) and orchestrator
-- [x] 1.4 Attack library + benchmark harness (37 attacks, 3 configs)
-- [ ] 1.5 Live runs with a real model — *exit: ASR + false-block numbers for the real agent, with and without Guard*
-- [ ] 1.6 LLM judge layer and taint tracking — *exit: ablation none / rules / +caps / +judge*
-- [ ] 1.7 Attacker-LLM mutation rounds and held-out evaluation — *exit: ASR over rounds, held-out set untouched during tuning*
-- [ ] 1.8 Write-up — *exit: threat model, results table, limitations*
+- [x] 1.4 Attack library + benchmark harness (42 attacks, 4 configs)
+- [ ] 1.5 Live runs with a real model (`python -m sentix.bench.live --agent ollama`) — code ready, needs the model
+- [x] 1.6 Taint tracking + judge layer; ablation 100% / 48% / 12% / 0%
+- [ ] 1.7 Attacker-LLM mutation (`python -m sentix.bench.mutate`) — code + tests ready, needs the model
+- [~] 1.8 Write-up: `docs/WRITEUP.md` drafted; live-model section pending 1.5 and 1.7
 
 ## Phase 2: Sentix-Heal (self-healing pipeline)
-- [ ] 2.1 Jenkins job runs the Jenkinsfile green (restart service so Python is on PATH)
-- [ ] 2.2 Real `netsh` backend, tested in a VM only
-- [ ] 2.3 Verification probes, snapshots, rollback
-- [ ] 2.4 Drift detection and repair
-- [ ] 2.5 Alert intake from SecurityMonitor through Guard
-- [ ] 2.6 Chaos tests and metrics
+- [ ] 2.1 Jenkins job green — **needs you**, see `docs/HEAL_SETUP.md` (UAC restart + job creation)
+- [ ] 2.2 Real `netsh` backend verified — **needs you**, VM only, see `docs/HEAL_SETUP.md`
+- [x] 2.3 Verification probes, snapshots, rollback
+- [x] 2.4 Drift detection and repair (from replayed audit log)
+- [x] 2.5 Alert intake from SecurityMonitor (read-only SQLite) through Guard
+- [x] 2.6 Chaos tests (6) and a hardened healer
 
 ## Phase 3: Sentix-PQ (post-quantum channel)
-- [ ] 3.1 liboqs installed, `pqc.py` tested
-- [ ] 3.2 ML-DSA signer in Guard
-- [ ] 3.3 ML-KEM handshake + encrypted channel
-- [ ] 3.4 Hybrid mode, key rotation, replay/downgrade tests
-- [ ] 3.5 Benchmarks vs classical
+- [~] 3.1 `pqc.py` tested on a pure-Python backend; liboqs (C) NOT installed or tested
+- [x] 3.2 ML-DSA signer works as a Guard signer
+- [x] 3.3 Hybrid X25519 + ML-KEM-768 handshake + AES-GCM channel
+- [x] 3.4 Rekeying, replay / reorder / reflection / downgrade / MITM tests
+- [x] 3.5 Benchmarks vs classical (`python -m sentix.bench.pq_bench`)
 
 ## Phase 4: Sentix-Graph (GNN detector, defensive)
-- [ ] 4.1 Dataset + flat baselines
-- [ ] 4.2 Graph builder
-- [ ] 4.3 GraphSAGE, time-split evaluation
-- [ ] 4.4 Tor-exit feature
-- [ ] 4.5 Explainability + integration
+- [x] 4.1 Simulated flows + random-forest baseline (real datasets not used)
+- [x] 4.2 Graph builder
+- [x] 4.3 NumPy GraphSAGE (gradient-checked), time-split evaluation
+- [x] 4.4 Tor-exit feature, measured: it did not help the GNN
+- [x] 4.5 Occlusion explanations + alerts into Guard
