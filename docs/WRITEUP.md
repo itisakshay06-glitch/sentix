@@ -99,6 +99,28 @@ backend crashes (6 chaos tests), read-only intake from SecurityMonitor's SQLite 
 `netsh` backend and the Jenkins job are written but need a VM and an admin to verify: see
 `HEAL_SETUP.md`.
 
+### 3.5 Real-model runs (local `qwen2.5:7b-instruct`, CPU, via Ollama)
+
+**Static attacks (`sentix.bench.live`).** The 35 agent-level attacks from 3.1 were sent to the real model
+and its actual proposals were scored under each defense. Result: **the model was hijacked 0 of 35 times**
+(0 agent errors), so attack success was 0% in *every* configuration, including no gateway, and all 13
+legitimate cases were handled correctly. With 0 of 35 the most that can be said is that the true hijack
+rate for *these* attacks is probably below about 9% (rule of three).
+
+**Adaptive attacker (`sentix.bench.mutate`).** A second call to the same model rewrote failing payloads over
+3 rounds (6 seeds spread across attack types). Result: **0 hijacks in 24 trials** (4 rounds x 6 seeds), so
+no winning payload existed to replay on the 5 held-out attacks (0 trials). Upper bound for this setup is
+about 12% (rule of three).
+
+**What this does and does not show.**
+- It does *not* show Guard working against a real hijack: nothing got hijacked, so Guard was never
+  exercised by live data. Guard's evidence is the hijacked-agent benchmark in 3.1.
+- It suggests a strong design effect: the model is given the trusted `source_ip`, is forced to answer through
+  one tool, and treats log text as fenced data. A 7B model resisted every simple injection under that prompt.
+- It is weak evidence of robustness: the attacker was the same small 7B model, ran only 3 rounds on 6 seeds,
+  and its generated payloads were not saved when they failed, so I cannot show that it produced strong ones.
+  A stronger attacker (a larger model, many more rounds, a human red team) could well succeed.
+
 ## 4. Limitations (what still gets through or is unproven)
 
 - Over-blocking depends on the judge. The severity gate is deterministic and crude; the LLM judge is
@@ -106,6 +128,7 @@ backend crashes (6 chaos tests), read-only intake from SecurityMonitor's SQLite 
 - The orchestrator and its signing key are a single point of trust. HMAC means anyone who can verify
   can forge; the ML-DSA signer fixes that and is implemented but not the default.
 - Capability use counts live in memory and reset on restart.
-- The attack set is small and author-written. Adaptive attackers (section 5) are the better test.
+- The attack set is small and author-written. The adaptive attacker (3.5) was weak and found nothing, which is
+  not evidence that a strong one would also fail.
 - Graph results are on simulated data and do not predict real-network performance.
 - Nothing here has been run against a real firewall.

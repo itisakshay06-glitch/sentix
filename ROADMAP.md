@@ -12,10 +12,10 @@ Work proceeds top to bottom. A step is done only when its exit criterion is met.
 - [x] 1.2 Capability tokens
 - [x] 1.3 Agent (Anthropic + Ollama) and orchestrator
 - [x] 1.4 Attack library + benchmark harness (42 attacks, 4 configs)
-- [ ] 1.5 Live runs with a real model (`python -m sentix.bench.live --agent ollama`) — code ready, needs the model
+- [x] 1.5 Live runs with a real model: 7B model hijacked 0/35 times; attack success 0% in every config (Guard not exercised)
 - [x] 1.6 Taint tracking + judge layer; ablation 100% / 48% / 12% / 0%
-- [ ] 1.7 Attacker-LLM mutation (`python -m sentix.bench.mutate`) — code + tests ready, needs the model
-- [~] 1.8 Write-up: `docs/WRITEUP.md` drafted; live-model section pending 1.5 and 1.7
+- [x] 1.7 Attacker-LLM mutation: 0 hijacks in 24 trials; no corpus, so held-out replay had 0 trials (weak attacker, inconclusive)
+- [x] 1.8 Write-up: `docs/WRITEUP.md` includes the real-model results and their limits
 
 ## Phase 2: Sentix-Heal (self-healing pipeline)
 - [ ] 2.1 Jenkins job green — **needs you**, see `docs/HEAL_SETUP.md` (UAC restart + job creation)

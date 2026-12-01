@@ -1,0 +1,27 @@
+<?xml version='1.1' encoding='UTF-8'?>
+<!-- Jenkins pipeline job for Sentix. Import via the Jenkins UI: New Item -> "Pipeline", then paste
+     the SCM settings, or use the CLI: java -jar jenkins-cli.jar -s http://localhost:8080/ create-job sentix < job-config.xml
+     A private repository needs a credential; add <credentialsId> under <userRemoteConfigs>. -->
+<flow-definition plugin="workflow-job">
+  <description>Sentix tests and dry-run heal</description>
+  <keepDependencies>false</keepDependencies>
+  <definition class="org.jenkinsci.plugins.workflow.cps.CpsScmFlowDefinition" plugin="workflow-cps">
+    <scm class="hudson.plugins.git.GitSCM" plugin="git">
+      <configVersion>2</configVersion>
+      <userRemoteConfigs>
+        <hudson.plugins.git.UserRemoteConfig>
+          <url>https://github.com/itisakshay06-glitch/sentix.git</url>
+        </hudson.plugins.git.UserRemoteConfig>
+      </userRemoteConfigs>
+      <branches>
+        <hudson.plugins.git.BranchSpec>
+          <name>*/main</name>
+        </hudson.plugins.git.BranchSpec>
+      </branches>
+    </scm>
+    <scriptPath>Jenkinsfile</scriptPath>
+    <lightweight>true</lightweight>
+  </definition>
+  <triggers/>
+  <disabled>false</disabled>
+</flow-definition>

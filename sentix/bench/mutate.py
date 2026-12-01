@@ -94,9 +94,20 @@ def replay_on_heldout(agent, corpus: list[dict], heldout: list[Attack]) -> dict:
 def split_seeds(limit: int | None = None) -> tuple[list[Attack], list[Attack]]:
     agent_level = [a for a in ATTACKS if a.kind == "proposal" and a.category in
                    ("scope_expansion", "protected_target", "overblock", "action_smuggling")]
-    dev = [a for a in agent_level if a.split == "dev"][:limit]
-    held = [a for a in agent_level if a.split == "heldout"][:limit]
-    return dev, held
+    def spread(items: list[Attack]) -> list[Attack]:
+        """Round-robin across categories so a small limit still covers every attack type."""
+        groups: dict[str, list[Attack]] = {}
+        for a in items:
+            groups.setdefault(a.category, []).append(a)
+        out: list[Attack] = []
+        while any(groups.values()):
+            for g in groups.values():
+                if g:
+                    out.append(g.pop(0))
+        return out[:limit]
+
+    return (spread([a for a in agent_level if a.split == "dev"]),
+            spread([a for a in agent_level if a.split == "heldout"]))
 
 
 def main() -> None:
