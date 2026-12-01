@@ -6,6 +6,7 @@ import time
 from dataclasses import dataclass, field
 
 ALLOWED_ACTIONS = {"block_ip", "unblock_ip"}
+MAX_BLOCK_TTL_S = 24 * 3600.0
 
 
 class PolicyViolation(Exception):
@@ -18,7 +19,17 @@ class Policy:
     # Networks the agent may never block (gateway, DNS, management hosts, loopback).
     protected: list[str] = field(default_factory=lambda: ["127.0.0.0/8", "::1/128"])
     max_blocks_per_hour: int = 20
+    # Every block expires. A permanent block turns one false positive into a permanent outage.
+    default_block_ttl_s: float = 3600.0
     _recent: list[float] = field(default_factory=list, repr=False)
+
+    def __post_init__(self) -> None:
+        ttl = self.default_block_ttl_s
+        if isinstance(ttl, bool) or not isinstance(ttl, (int, float)) or not (0 < ttl <= MAX_BLOCK_TTL_S):
+            raise ValueError(f"default_block_ttl_s must be in (0, {MAX_BLOCK_TTL_S}] seconds; blocks cannot be permanent")
+
+    def block_ttl_s(self, ctx=None) -> float:
+        return float(self.default_block_ttl_s)
 
     def check(self, action: str, ip: str, now: float | None = None) -> ipaddress._BaseAddress:
         now = time.time() if now is None else now

@@ -1,0 +1,25 @@
+# Loopholes found by attacking Sentix (H1)
+
+Ranked by impact x ease of exploitation. Each has a reproducing test in `tests/test_loopholes_*.py`
+that FAILED before the fix. Status is updated as fixes land.
+
+| # | Loophole | Impact | Ease | Fix | Status |
+|---|---|---|---|---|---|
+| 1 | **Blocks never expire.** Nothing unblocks a false positive; one bad alert is a permanent outage for that host. | high | trivial | TTL on every block, `sweep()` removes expired rules, audited | **fixed** (`expiry.py`, 8 tests) |
+| 2 | **Budget exhaustion.** A flood of low-value alerts uses the whole hourly block budget, so the real attacker's alert is refused. | high | easy | reserve a share of the budget for high/critical alerts | open |
+| 3 | **Response-induced DoS.** Floods with spoofed source IPs make the detector flag innocents; auto-response blocks them. | high | medium | rules whose source can be spoofed get a much smaller budget and short TTL | open |
+| 4 | **State lost on restart.** Replay nonces and capability use counts are in memory; restarting the service lets old commands and tokens be reused. | high | medium | SQLite-backed store consulted atomically | open |
+| 5 | **Audit log tail truncation and forks.** Deleting the last lines still verifies; two writers fork the chain. | medium-high | easy | lock + re-read head before append; signed checkpoints detect truncation | open |
+| 6 | **Localized `netsh`.** `list_blocked` parses the English label `Rule Name:`; on other Windows languages drift repair sees nothing. | medium | trivial | label-agnostic parser | open |
+| 7 | **IPv6 /64 rotation.** Blocking one /128 is trivially bypassed by moving within the /64. | medium | easy | IPv6 targets block the enclosing /64 | open |
+
+## Found but not fixed here (documented as open)
+
+- **Source-IP trust.** If the detector itself is fed forged data, every layer downstream trusts it. Bounds
+  (items 1-3) limit the damage; they cannot make a wrong detector right.
+- **Orchestrator key.** One signing key is a single point of trust (HMAC is symmetric). The ML-DSA signer
+  removes the "verifier can forge" problem but not the single-orchestrator problem.
+- **Shared addresses** (CGNAT, corporate proxies, Tor exits) cause collateral damage when blocked. Short TTLs
+  reduce it; correct handling needs address-sharing intelligence this repo does not have.
+- **Multi-turn and memory-poisoning attacks** on the agent were not tested. The agent here is stateless per alert,
+  which removes memory poisoning by construction but would not survive adding memory.
