@@ -3,6 +3,11 @@ import os
 import tempfile
 import unittest
 
+try:  # the secure channel needs cryptography's native module; some environments block it
+    import cryptography.hazmat.bindings._rust  # noqa: F401
+except ImportError as _e:
+    raise unittest.SkipTest(f"SKIPPED: cryptography's native module cannot load here ({_e})")
+
 from sentix import channel, pqc
 from sentix.capability import CapabilityChecker, mint
 from sentix.channel import ChannelError, HandshakeError
