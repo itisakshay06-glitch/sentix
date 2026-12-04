@@ -137,7 +137,8 @@ EXTRA_FEATURES = ["log_n_tiny", "log_n_rejected"]
 
 
 def build_graph(flows: list[Flow], kinds: dict[str, str], tor: set[str], use_tor: bool = True,
-                count_features: bool = False) -> Graph:
+                count_features: bool = False, internal_prefixes: tuple[str, ...] = ("10.0.0.",),
+                malicious_kinds: set[str] | None = None, eval_on: str = "external") -> Graph:
     """count_features=True appends ABSOLUTE counts of tiny and rejected flows. Padding with benign
     traffic dilutes averages and fractions but cannot lower these counts, because an attacker can add
     flows, not erase the malicious ones."""
@@ -166,7 +167,7 @@ def build_graph(flows: list[Flow], kinds: dict[str, str], tor: set[str], use_tor
         edges.add((i, j))
         edges.add((j, i))
     cnt = np.maximum(cnt, 1)
-    is_int = np.array([nd.startswith("10.0.0.") for nd in nodes], dtype=float)
+    is_int = np.array([nd.startswith(internal_prefixes) for nd in nodes], dtype=float)
     tor_flag = np.array([float(nd in tor) for nd in nodes]) if use_tor else np.zeros(n)
     X = np.column_stack([np.log1p(out_c), np.log1p(in_c), np.log1p([len(s) for s in peers]),
                          np.log1p([len(s) for s in ports]), lb / cnt, lp / cnt, tiny / cnt, rej / cnt,
@@ -177,7 +178,9 @@ def build_graph(flows: list[Flow], kinds: dict[str, str], tor: set[str], use_tor
     adj = sparse.csr_matrix((np.ones(len(rows)), (rows, cols)), shape=(n, n))
     deg = np.asarray(adj.sum(axis=1)).ravel()
     A = sparse.diags(1.0 / np.maximum(deg, 1)) @ adj
-    ext = is_int == 0
-    mal = {"scanner", "brute", "stealth", "c2"}
+    # The mask says which hosts are scored and trained on. Simulated data scores EXTERNAL hosts; the real
+    # CTU-13 captures label INFECTED INTERNAL hosts, so they score internal ones.
+    ext = (is_int == 1) if eval_on == "internal" else (is_int == 0)
+    mal = malicious_kinds if malicious_kinds is not None else {"scanner", "brute", "stealth", "c2"}
     y = np.array([1 if kinds.get(nd) in mal else 0 for nd in nodes])
     return Graph(nodes, X, A.tocsr(), y, ext, {nd: kinds.get(nd, "internal") for nd in nodes}, idx)

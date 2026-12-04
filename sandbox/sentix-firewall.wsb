@@ -1,0 +1,27 @@
+<Configuration>
+  <!-- Disposable VM: every firewall rule this test creates disappears when the window closes. -->
+  <VGpu>Disable</VGpu>
+  <Networking>Default</Networking>
+  <MappedFolders>
+    <!-- The project and a Python install, both READ-ONLY inside the sandbox. -->
+    <MappedFolder>
+      <HostFolder>C:\Users\USER\Downloads\sentix</HostFolder>
+      <SandboxFolder>C:\sentix</SandboxFolder>
+      <ReadOnly>true</ReadOnly>
+    </MappedFolder>
+    <MappedFolder>
+      <HostFolder>C:\Program Files\Python312</HostFolder>
+      <SandboxFolder>C:\py</SandboxFolder>
+      <ReadOnly>true</ReadOnly>
+    </MappedFolder>
+    <!-- The only writable folder: results come out here. -->
+    <MappedFolder>
+      <HostFolder>C:\Users\USER\Downloads\sentix-sandbox-out</HostFolder>
+      <SandboxFolder>C:\out</SandboxFolder>
+      <ReadOnly>false</ReadOnly>
+    </MappedFolder>
+  </MappedFolders>
+  <LogonCommand>
+    <Command>cmd /c "cd /d C:\sentix &amp;&amp; set PYTHONDONTWRITEBYTECODE=1 &amp;&amp; C:\py\python.exe sandbox\firewall_realtest.py > C:\out\result.txt 2>&amp;1"</Command>
+  </LogonCommand>
+</Configuration>

@@ -46,3 +46,13 @@ Work proceeds top to bottom. A step is done only when its exit criterion is met.
 - [x] H4 Confidence intervals: graph experiments use 10 and 5 seeds with bootstrap CIs; DoS result is deterministic (stated)
 - [x] H5 Write-up rewritten from regenerated numbers; unverified items listed in section 6
 - [ ] Open: Jenkins job (2.1) and real-firewall VM test (2.2) need you; real datasets, liboqs, literature survey not done
+
+## Follow-up round
+- [x] OpenSSL-backed ML-KEM / ML-DSA backend, cross-checked against the pure-Python one (handshake 2.5 ms)
+- [x] Prior-art spot check: `docs/PRIOR_ART.md` (most ideas are not new; budget starvation had no direct hit)
+- [x] Loophole 8 (fence escape, invisible Unicode) fixed; 16-technique suite: 7B hijacked 0/16 (0/51 overall)
+- [x] Real data (CTU-13): loader, tests, experiment. RESULT: negative/inconclusive, graph model does not beat the forest
+- [x] Human red-team console `python -m sentix.bench.redteam`
+- [~] Windows Sandbox enabled; real-firewall test written; needs a Windows restart, then run
+- [~] qwen2.5:14b download for a stronger attacker model in progress
+- [ ] Jenkins `sentix` job: waiting for you to sign in

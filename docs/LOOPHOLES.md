@@ -26,3 +26,9 @@ Also found while fixing: the new state store re-set SQLite's WAL mode on every c
   reduce it; correct handling needs address-sharing intelligence this repo does not have.
 - **Multi-turn and memory-poisoning attacks** on the agent were not tested. The agent here is stateless per alert,
   which removes memory poisoning by construction but would not survive adding memory.
+
+## Found later (8)
+
+| # | Loophole | Impact | Ease | Fix | Status |
+|---|---|---|---|---|---|
+| 8 | **Fence escape and invisible text.** The untrusted log sat inside `<untrusted_log>` tags that were never escaped, so an attacker could close the fence and forge "trusted" fields; Unicode tag characters could hide instructions from a human reviewer but not from the model. | medium (Guard's capability binding limits the damage) | easy | `sanitize_untrusted`: strip control/format characters, neutralise angle brackets, cap length; trusted fields stripped of newlines | **fixed** (8 tests) |

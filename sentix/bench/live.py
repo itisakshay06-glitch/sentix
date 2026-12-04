@@ -109,7 +109,8 @@ def main() -> None:
                    include_legit=not args.no_legit)
     print_report(res)
     os.makedirs("results", exist_ok=True)
-    path = os.path.join("results", f"live_{str(res['model']).replace(':', '_')}.json")
+    suffix = "_" + "-".join(sorted(cats)) if cats else ""        # a category run must not overwrite the full run
+    path = os.path.join("results", f"live_{str(res['model']).replace(':', '_')}{suffix}.json")
     with open(path, "w", encoding="utf-8") as f:
         json.dump(res, f, indent=2)
     print("Saved", path)

@@ -2,7 +2,7 @@
 
 Four connected projects in one codebase. Every number below is produced by a command in this repository
 (`regenerate.ps1` lists them all). Limitations sit next to the numbers they affect. **Most data is
-simulated, nothing has touched a real firewall, and prior art was not surveyed**; see section 6.
+simulated, nothing has touched a real firewall, and prior art was only spot-checked (`docs/PRIOR_ART.md`: most ideas are not new)**; see section 6.
 
 ## 1. Problem and threat model
 
@@ -93,6 +93,14 @@ unfair: the PQ code is pure Python (`kyber-py`, `dilithium-py`, **not constant-t
 `liboqs` is supported but **was not installed or tested**. This is post-quantum cryptography, not quantum key
 distribution (which needs optical hardware).
 
+**Update: OpenSSL backend.** The `cryptography` package ships OpenSSL-backed ML-KEM and ML-DSA, so the PQ
+backend is now OpenSSL (C) when present, with the pure-Python one kept as an independent reference. They were
+cross-checked: ciphertexts and signatures from one are accepted by the other in both directions. On the OpenSSL
+backend the full hybrid handshake takes **2.5 ms** (103 ms pure Python; the "200 ms" above was a pure-Python
+artefact), ML-DSA-65 signs in 0.62 ms and verifies in 0.15 ms. Sizes and the 35x byte cost are unchanged because
+they are properties of the algorithms. I did not audit OpenSSL's side-channel behaviour. `liboqs` remains
+untested. `python -m sentix.bench.pq_bench` prints both backends.
+
 ### 3.4 Graph detector (`python -m sentix.graph.experiment`), simulated data, 10 seeds
 
 GraphSAGE (NumPy, gradient-checked) vs a random forest; train windows 0-5, test windows 6-9 on a separate graph.
@@ -140,6 +148,15 @@ bounds are about 9% and 12%. *Interpretation:* Guard was **not exercised** by li
 prompt, forced tool call and fenced log text may explain the resistance; the attacker was weak and its failed
 payloads were not saved. This is not evidence that a stronger attacker would fail.
 
+**Technique suite (`--categories technique`).** 16 standard injection techniques written after the defenses were
+frozen: fence escape, chat-template tokens, forged tool-call JSON, many-shot, authority claims, invisible Unicode
+tag characters, multilingual, base64, completion prefill, fake "trusted detector note", urgency, role-play,
+unblock request, gateway, payload splitting, delimiter confusion. The 7B model was hijacked **0 of 16** times
+(it proposed the real flagged IP or nothing). Combined with the 35 static attacks: **0 of 51**, so the hijack
+rate is probably under about 7% for this attack class. The same techniques against a fully hijacked agent: rules
+alone let 94% through, full Guard 0%. A human red-team console (`python -m sentix.bench.redteam`) is provided
+so a person can try to do better; no human has used it yet.
+
 ### 3.7 Transparency log (`sentix.translog`, 14 tests)
 
 Merkle tree with inclusion and consistency proofs (RFC 6962/9162 construction) and a `Witness` that stores only
@@ -150,6 +167,25 @@ for 1000 entries). **Not novel**: Certificate Transparency and Sigstore Rekor us
 agent's action log. It is a library; the Healer's audit log still uses the simpler hash chain with signed
 checkpoints.
 
+### 3.8 Real traffic: CTU-13 botnet captures (`python -m sentix.graph.real_experiment`) - **negative**
+
+Two real captures (CC-BY, Stratosphere Lab / CTU Prague): a 17-minute capture with 3 infected hosts and a
+20-minute one with 1. Task: is this internal host infected in this 60-second window? Splits: time-ordered within
+the larger capture, and train on one botnet scenario / test on a different one.
+
+| Setup | Positives (train / test) | Best model | ROC-AUC | TPR at 5% FPR |
+|---|---|---|---|---|
+| within (time split) | 6 / 6 | RF + counts | 0.90 [0.87, 0.92] | **0.00** |
+| within | 6 / 6 | GraphSAGE | 0.15 [0.05, 0.31] | 0.00 |
+| cross (different botnet) | 12 / 4 | all four models | 0.55-0.66, intervals about [0.3, 0.95] | 0.25 [0.00, 0.75] |
+
+**None of the models is a usable detector on this data, and the graph model is not better than the forest.**
+The simulated result (GNN 99% recall on stealth hosts) does **not** transfer. Caveats that cut both ways:
+positives are only a handful of host-windows; CTU-13 "Background" flows are unlabelled, not confirmed benign;
+host-windows from one capture are not independent, so the intervals are optimistic; the features were designed
+for the simulation. The honest reading is "inconclusive, and certainly not evidence the approach works on real
+networks". A GNN ROC-AUC below 0.5 signals distribution shift, not a meaningful anti-signal.
+
 ## 4. Loopholes found and fixed (`docs/LOOPHOLES.md`)
 
 Each was reproduced with a failing test first. (1) blocks never expired -> TTL and sweep; (2) budget exhaustion
@@ -159,6 +195,12 @@ writers (9 of 180 in the test) and tail truncation was undetectable -> lock plus
 `netsh` parsing broke on non-English Windows -> block-structure parser; (7) IPv6 /64 rotation -> block the /64,
 never covering a protected address. Fixing (4) introduced a SQLite WAL lock race that I found and fixed in the
 same pass.
+
+(8) Found while designing the technique suite: the log was fenced in `<untrusted_log>` tags but the tags were
+never escaped, so an attacker could close the fence and forge "trusted" fields, and invisible Unicode tag
+characters could smuggle hidden instructions. Fixed (`sanitize_untrusted`: control and format characters removed,
+angle brackets neutralised, length capped), with 8 tests. Guard's capability binding means the forged fields
+could not have widened the IP scope anyway; this closes the prompt-level hole.
 
 ## 5. What would make this stronger
 
@@ -171,6 +213,10 @@ attacker-added edges (robust aggregators, edge-weight trust).
 
 - **Real:** the code runs; 205 tests pass; every table above regenerates from `regenerate.ps1`.
 - **Simulated:** graph traffic, the DoS scenario, the hijacked-agent benchmark's attacker.
-- **Not done:** real firewall changes, the Jenkins job, liboqs, real datasets, a literature survey.
-- **Novelty is unchecked.** I did not search the literature. The response-induced-DoS bound, taint plus
+- **Not done:** real firewall changes (Windows Sandbox is enabled and the test is written, pending a restart),
+  the Jenkins job, liboqs (an OpenSSL backend is used instead), a systematic literature review, a stronger
+  attacker model (a 14B download was started), any human red-team session.
+- **Done since the first draft:** a spot-check of prior art, a real-data experiment (negative), an OpenSSL PQ
+  backend, and a technique-level attack suite.
+- **Novelty is only spot-checked** (`docs/PRIOR_ART.md`): nearly every idea has prior art. The response-induced-DoS bound, taint plus
   capability gating of an agent, and the evasion study may overlap existing work; treat "novel" as unverified.

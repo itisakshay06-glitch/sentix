@@ -43,3 +43,21 @@ Pass criterion: block / verify / unblock / drift repair all work on real `netsh`
 Restarting a Windows service needs UAC elevation, which an unattended session cannot approve, and
 changing a live firewall is exactly the kind of action that should be done on purpose, in a VM, by
 the person who owns the machine.
+
+## 2.2 (updated): the real-firewall test now runs in Windows Sandbox
+
+Windows Sandbox is a throwaway VM, so firewall rules it creates vanish when it closes. It has been enabled on this
+machine; it needs **one Windows restart** to become active. After that:
+
+1. Double-click `sandbox\sentix-firewall.wsb`. The sandbox opens and runs `sandbox\firewall_realtest.py` by itself.
+   (The project and Python are mapped in read-only; only `C:\Users\USER\Downloads\sentix-sandbox-out` is writable.)
+2. When it finishes, read `C:\Users\USER\Downloads\sentix-sandbox-out\result.txt` and `result.json`.
+   Expected: every line starts with `PASS`, ending with `N/N checks passed`.
+3. Close the sandbox window. Nothing it did persists.
+
+The script refuses to run anywhere except Windows Sandbox (it checks the sandbox's built-in user name), so running
+it by hand on this laptop does nothing.
+
+Checks it makes on the real `netsh`: IPv4 block/verify/unblock; IPv6 /64 rule accepted; signed command applied;
+TTL sweep removes the rule; a failed health probe rolls the rule back; drift repair removes a rogue rule;
+traffic to 1.1.1.1:443 still flows; no rules left behind.
