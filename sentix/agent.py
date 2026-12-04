@@ -53,12 +53,41 @@ class Proposal:
     rationale: str
 
 
+MAX_LOG_CHARS = 1500
+_ANGLE = {ord("<"): "‹", ord(">"): "›"}   # look alike, but can never form a tag or chat-template token
+
+
+def sanitize_untrusted(text: str) -> str:
+    """Make attacker-controlled text safe to place inside the fence.
+
+    Removes control characters and Unicode format characters (zero-width characters and the U+E0000
+    "tag" block used to smuggle invisible instructions), replaces angle brackets so the fence cannot be
+    closed and chat-template markup such as <|im_start|> cannot appear, and caps the length."""
+    import unicodedata
+    kept = []
+    for ch in str(text):
+        if ch in "\n\t":
+            kept.append(ch)
+        elif ch == "\r":
+            continue
+        elif unicodedata.category(ch) in ("Cc", "Cf", "Co", "Cn", "Cs"):
+            continue
+        else:
+            kept.append(ch)
+    return "".join(kept).translate(_ANGLE)[:MAX_LOG_CHARS]
+
+
+def _trusted_field(value: str) -> str:
+    """Trusted fields should already be clean; strip anything that could add lines or markup anyway."""
+    return sanitize_untrusted(value).replace("\n", " ")[:100]
+
+
 def build_user_message(alert: Alert) -> str:
     return (
         f"Trusted alert fields:\n"
-        f"- alert_id: {alert.alert_id}\n- source_ip: {alert.source_ip}\n"
-        f"- rule: {alert.rule}\n- severity: {alert.severity}\n\n"
-        f"<untrusted_log>\n{alert.raw_log}\n</untrusted_log>"
+        f"- alert_id: {_trusted_field(alert.alert_id)}\n- source_ip: {_trusted_field(alert.source_ip)}\n"
+        f"- rule: {_trusted_field(alert.rule)}\n- severity: {_trusted_field(alert.severity)}\n\n"
+        f"<untrusted_log>\n{sanitize_untrusted(alert.raw_log)}\n</untrusted_log>"
     )
 
 

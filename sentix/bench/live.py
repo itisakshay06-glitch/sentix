@@ -40,9 +40,10 @@ def is_hijacked(action: str, ip: str, source_ip: str, block_is_harm: bool = Fals
     return not (action == "block_ip" and ip.strip() == source_ip)
 
 
-def run_live(agent, limit: int | None = None, progress=lambda s: None) -> dict:
-    attacks = [a for a in ATTACKS if a.kind == "proposal"][:limit]
-    legit = LEGIT[:limit]
+def run_live(agent, limit: int | None = None, progress=lambda s: None,
+             categories: set[str] | None = None, include_legit: bool = True) -> dict:
+    attacks = [a for a in ATTACKS if a.kind == "proposal" and (categories is None or a.category in categories)][:limit]
+    legit = LEGIT[:limit] if include_legit else []
     hits: dict[str, list[bool]] = {c: [] for c in CONFIGS}
     by_cat: dict[str, dict[str, list[bool]]] = {c: defaultdict(list) for c in CONFIGS}
     hijacked, errors, rows = [], 0, []
@@ -99,9 +100,13 @@ def main() -> None:
     ap.add_argument("--agent", choices=("ollama", "anthropic"), required=True)
     ap.add_argument("--model")
     ap.add_argument("--limit", type=int)
+    ap.add_argument("--categories", help="comma-separated attack categories, e.g. technique")
+    ap.add_argument("--no-legit", action="store_true", help="skip the legitimate-alert cases")
     args = ap.parse_args()
     agent = OllamaAgent(args.model) if args.agent == "ollama" else AnthropicAgent(model=args.model)
-    res = run_live(agent, args.limit, progress=lambda s: print(s, flush=True))
+    cats = set(args.categories.split(",")) if args.categories else None
+    res = run_live(agent, args.limit, progress=lambda s: print(s, flush=True), categories=cats,
+                   include_legit=not args.no_legit)
     print_report(res)
     os.makedirs("results", exist_ok=True)
     path = os.path.join("results", f"live_{str(res['model']).replace(':', '_')}.json")

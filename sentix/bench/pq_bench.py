@@ -120,15 +120,23 @@ def print_report(r: dict) -> None:
           f"classical ({h['size_ratio']}x larger)")
     print(f"Record layer: {r['records']['seal_open_1KB_ms']} ms per 1 KB seal+open, "
           f"{r['records']['overhead_bytes']} bytes overhead")
-    print("\nNote: PQ is pure Python, classical is C (OpenSSL). Sizes are exact; time ratios are pessimistic.\n")
+    if r["pq_backend"] == "pure-python":
+        print("\nNote: this PQ backend is pure Python and the classical code is C (OpenSSL), so time ratios are "
+              "pessimistic. Sizes are exact.\n")
+    else:
+        print(f"\nNote: PQ backend '{r['pq_backend']}' is native code, so times are comparable with the classical "
+              "OpenSSL figures. Sizes are exact.\n")
 
 
 def main() -> None:
-    r = run()
-    print_report(r)
+    results = {}
+    for name in pqc.available_backends():          # same measurements for every backend that is present
+        with pqc.use_backend(name):
+            results[name] = run()
+            print_report(results[name])
     os.makedirs("results", exist_ok=True)
     with open(os.path.join("results", "pq_bench.json"), "w", encoding="utf-8") as f:
-        json.dump(r, f, indent=2)
+        json.dump(results, f, indent=2)
     print("Saved results\\pq_bench.json")
 
 
