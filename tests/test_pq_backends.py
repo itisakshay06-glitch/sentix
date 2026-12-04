@@ -5,6 +5,11 @@ ciphertext or signature produced by one is accepted by the other, both agree wit
 encodings, which is much stronger evidence than either one passing its own round trip."""
 import unittest
 
+try:  # some environments (e.g. Windows App Control under a service account) block the native module
+    import cryptography.hazmat.bindings._rust  # noqa: F401
+except ImportError as _e:
+    raise unittest.SkipTest(f"SKIPPED: cryptography's native module cannot load here ({_e})")
+
 from sentix import channel, pqc
 
 BACKENDS = pqc.available_backends()

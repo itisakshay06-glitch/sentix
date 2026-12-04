@@ -1,5 +1,10 @@
 import unittest
 
+try:
+    import cryptography.hazmat.bindings._rust  # noqa: F401
+except ImportError as _e:
+    raise unittest.SkipTest(f"SKIPPED: cryptography's native module cannot load here ({_e})")
+
 from sentix.bench import pq_bench
 
 
