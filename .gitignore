@@ -7,3 +7,4 @@ results/
 .env
 *.key
 *.pem
+.venv/

@@ -1,0 +1,7 @@
+cryptography>=45        # OpenSSL-backed ML-KEM / ML-DSA, X25519, AES-GCM
+numpy
+scipy
+scikit-learn
+kyber-py                # pure-Python ML-KEM, independent reference implementation
+dilithium-py            # pure-Python ML-DSA, independent reference implementation
+# anthropic             # optional: only for --agent anthropic
