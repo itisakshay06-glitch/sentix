@@ -56,3 +56,4 @@ Work proceeds top to bottom. A step is done only when its exit criterion is met.
 - [x] Windows Sandbox enabled, restarted, real-firewall test passed 14/14
 - [x] qwen2.5:14b downloaded; 14B-attacker-vs-7B-agent study launched (result in `docs/WRITEUP.md` 3.9 when finished)
 - [x] Jenkins `sentix` job created and green
+- [x] 14B attacker vs 7B agent: first real hijack (1/6 seeds, round 2, an `unblock_ip` via a fake incident notice); Guard stopped it (token is block-only). Evidence in `docs/evidence/`

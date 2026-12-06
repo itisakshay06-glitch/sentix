@@ -17,3 +17,4 @@ python -m sentix.graph.real_experiment "C:\Users\USER\Downloads\ctu13-data"   # 
 # python -m sentix.bench.live --agent ollama --categories technique --no-legit  # 3.6  16 injection techniques (~5 min)
 # python -m sentix.bench.redteam                                                # interactive human red-team console
 # Real firewall test: restart Windows once, then double-click sandbox\sentix-firewall.wsb (see docs\HEAL_SETUP.md)
+# python -m sentix.bench.mutate --rounds 3 --limit 6 --agent-model qwen2.5:7b-instruct --attacker-model qwen2.5:14b-instruct --tag 14b-vs-7b   # 3.9  stronger attacker (~35 min, needs both models)
