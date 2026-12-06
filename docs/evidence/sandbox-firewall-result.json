@@ -1,0 +1,75 @@
+{
+  "host": "38e5cf99-e1ab-49b7-8f63-c343eead2476",
+  "results": [
+    {
+      "check": "running as administrator",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "netsh is present",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "IPv4 block creates in+out rules",
+      "ok": true,
+      "detail": "['203.0.113.77']"
+    },
+    {
+      "check": "is_blocked sees the real rule",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "list_blocked parses real netsh output",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "unblock removes the rule",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "IPv6 /64 rule is accepted by netsh",
+      "ok": true,
+      "detail": "['2001:db8:aa:1::/64']"
+    },
+    {
+      "check": "Healer applies a signed block on the real firewall",
+      "ok": true,
+      "detail": "applied"
+    },
+    {
+      "check": "expiry sweep removes it from the real firewall",
+      "ok": true,
+      "detail": "['203.0.113.88']"
+    },
+    {
+      "check": "failed health probe rolls the real rule back",
+      "ok": true,
+      "detail": "rolled_back"
+    },
+    {
+      "check": "rogue rule is visible",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "drift repair removes the unexpected rule",
+      "ok": true,
+      "detail": "['198.51.100.200']"
+    },
+    {
+      "check": "legitimate traffic still flows (1.1.1.1:443)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "no sentix rules left behind",
+      "ok": true,
+      "detail": ""
+    }
+  ]
+}

@@ -1,4 +1,8 @@
-# Heal: the two steps that need a human
+# Heal: the two steps that needed a human (both now done)
+
+> **Status:** 2.1 (Jenkins job) and 2.2 (real firewall in Windows Sandbox) were completed; see
+> `docs/evidence/sandbox-firewall-result.txt` (14/14) and Jenkins build #2 (SUCCESS). The instructions below
+> remain so the steps can be repeated.
 
 Code for Heal is done and tested (probes, snapshot and drift repair, chaos-hardened healer,
 SecurityMonitor intake). Two roadmap steps cannot be completed by an unattended session.

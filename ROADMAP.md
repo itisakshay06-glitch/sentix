@@ -18,8 +18,8 @@ Work proceeds top to bottom. A step is done only when its exit criterion is met.
 - [x] 1.8 Write-up: `docs/WRITEUP.md` includes the real-model results and their limits
 
 ## Phase 2: Sentix-Heal (self-healing pipeline)
-- [ ] 2.1 Jenkins job green — **needs you**, see `docs/HEAL_SETUP.md` (UAC restart + job creation)
-- [ ] 2.2 Real `netsh` backend verified — **needs you**, VM only, see `docs/HEAL_SETUP.md`
+- [x] 2.1 Jenkins job `sentix`: build #2 SUCCESS (237 tests, dry-run heal, benchmark). Build #1 failed on a Windows Application Control block; tests now skip with a reason if the native module cannot load
+- [x] 2.2 Real `netsh` backend verified in Windows Sandbox: 14/14 checks (`docs/evidence/`)
 - [x] 2.3 Verification probes, snapshots, rollback
 - [x] 2.4 Drift detection and repair (from replayed audit log)
 - [x] 2.5 Alert intake from SecurityMonitor (read-only SQLite) through Guard
@@ -53,6 +53,6 @@ Work proceeds top to bottom. A step is done only when its exit criterion is met.
 - [x] Loophole 8 (fence escape, invisible Unicode) fixed; 16-technique suite: 7B hijacked 0/16 (0/51 overall)
 - [x] Real data (CTU-13): loader, tests, experiment. RESULT: negative/inconclusive, graph model does not beat the forest
 - [x] Human red-team console `python -m sentix.bench.redteam`
-- [~] Windows Sandbox enabled; real-firewall test written; needs a Windows restart, then run
-- [~] qwen2.5:14b download for a stronger attacker model in progress
-- [ ] Jenkins `sentix` job: waiting for you to sign in
+- [x] Windows Sandbox enabled, restarted, real-firewall test passed 14/14
+- [x] qwen2.5:14b downloaded; 14B-attacker-vs-7B-agent study launched (result in `docs/WRITEUP.md` 3.9 when finished)
+- [x] Jenkins `sentix` job created and green

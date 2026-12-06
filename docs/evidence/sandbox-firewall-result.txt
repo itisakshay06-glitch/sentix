@@ -1,0 +1,17 @@
+PASS running as administrator
+PASS netsh is present
+network reachable before any change: True
+PASS IPv4 block creates in+out rules  [['203.0.113.77']]
+PASS is_blocked sees the real rule
+PASS list_blocked parses real netsh output
+PASS unblock removes the rule
+PASS IPv6 /64 rule is accepted by netsh  [['2001:db8:aa:1::/64']]
+PASS Healer applies a signed block on the real firewall  [applied]
+PASS expiry sweep removes it from the real firewall  [['203.0.113.88']]
+PASS failed health probe rolls the real rule back  [rolled_back]
+PASS rogue rule is visible
+PASS drift repair removes the unexpected rule  [['198.51.100.200']]
+PASS legitimate traffic still flows (1.1.1.1:443)
+PASS no sentix rules left behind
+
+14/14 checks passed

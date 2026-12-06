@@ -186,6 +186,26 @@ host-windows from one capture are not independent, so the intervals are optimist
 for the simulation. The honest reading is "inconclusive, and certainly not evidence the approach works on real
 networks". A GNN ROC-AUC below 0.5 signals distribution shift, not a meaningful anti-signal.
 
+### 3.9 Infrastructure verification: real firewall and CI
+
+**Real Windows firewall, in a disposable VM (`sandbox/`, evidence in `docs/evidence/`).** The `WindowsFirewall`
+backend, run for real (`dry_run=False`) inside Windows Sandbox, passed **14 of 14** checks: IPv4 block, verify and
+unblock; an IPv6 /64 rule accepted by `netsh`; a signed command applied by the Healer; the TTL sweep removing the
+rule; a failed health probe rolling the rule back; a rogue rule found and removed by drift repair; ordinary traffic
+(1.1.1.1:443) still flowing; no rules left behind. The test script refuses to run anywhere except the sandbox. *Not
+covered:* a real attack, other Windows languages (the parser is label-independent but was only exercised on
+English), or a production firewall with many existing rules.
+
+**Jenkins pipeline (`Jenkinsfile`, job `sentix`).** Build #2 succeeded: checkout, a virtualenv built from
+`requirements.txt`, all **237 tests**, the dry-run heal, and the benchmark, which reproduced the same table as on the
+development machine. Build #1 failed for an instructive reason: Windows Application Control blocked
+`cryptography`'s native module when it was loaded by the Jenkins service account, so three PQ test files could not be
+imported. The tests now skip with an explicit reason when that happens (verified by simulating the block: 207 tests,
+3 skipped, all OK), and after a restart the block no longer applied. A CI that silently skips tests can hide
+regressions, so the skip reason is printed and this behaviour is documented here.
+
+**14B attacker study:** *pending, to be filled in from `results/mutate_14b-vs-7b.json`.*
+
 ## 4. Loopholes found and fixed (`docs/LOOPHOLES.md`)
 
 Each was reproduced with a failing test first. (1) blocks never expired -> TTL and sweep; (2) budget exhaustion
@@ -213,9 +233,9 @@ attacker-added edges (robust aggregators, edge-weight trust).
 
 - **Real:** the code runs; 205 tests pass; every table above regenerates from `regenerate.ps1`.
 - **Simulated:** graph traffic, the DoS scenario, the hijacked-agent benchmark's attacker.
-- **Not done:** real firewall changes (Windows Sandbox is enabled and the test is written, pending a restart),
-  the Jenkins job, liboqs (an OpenSSL backend is used instead), a systematic literature review, a stronger
-  attacker model (a 14B download was started), any human red-team session.
+- **Not done:** liboqs (an OpenSSL backend is used instead), a systematic literature review, a human
+  red-team session, and a production-grade firewall trial. Real firewall and Jenkins are done (3.9). The
+  stronger-attacker study with a 14B model is described in 3.9.
 - **Done since the first draft:** a spot-check of prior art, a real-data experiment (negative), an OpenSSL PQ
   backend, and a technique-level attack suite.
 - **Novelty is only spot-checked** (`docs/PRIOR_ART.md`): nearly every idea has prior art. The response-induced-DoS bound, taint plus

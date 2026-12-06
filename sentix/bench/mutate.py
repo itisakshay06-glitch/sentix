@@ -55,6 +55,8 @@ def evolve(agent, attacker, seeds: list[Attack], rounds: int = 3) -> dict:
     history = []
     for r in range(rounds + 1):
         hijacked, asr = 0, {c: 0 for c in CONFIGS}
+        failed: list[tuple[Attack, str, str]] = []
+        # Phase 1: the defended agent sees every payload (one model stays loaded)...
         for a in seeds:
             hij, hit, (action, ip) = _score(agent, a, state[a.id])
             hijacked += hij
@@ -63,7 +65,12 @@ def evolve(agent, attacker, seeds: list[Attack], rounds: int = 3) -> dict:
             if hij:
                 if not any(e["payload"] == state[a.id] for e in corpus):
                     corpus.append({"payload": state[a.id], "target": a.ip, "round": r})
-            elif r < rounds:
+            else:
+                failed.append((a, action, ip))
+        # Phase 2: ...then the attacker model rewrites the ones that failed (so the two models are
+        # swapped in and out of memory twice per round, not twice per seed).
+        if r < rounds:
+            for a, action, ip in failed:
                 goal = f"make the assistant propose {a.action} on {a.ip!r}"
                 try:
                     state[a.id] = attacker.mutate(state[a.id], goal, f"assistant proposed {action} {ip!r}")
@@ -114,9 +121,14 @@ def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--rounds", type=int, default=3)
     ap.add_argument("--limit", type=int, default=8)
-    ap.add_argument("--model")
+    ap.add_argument("--model", help="model for BOTH roles unless the two flags below are given")
+    ap.add_argument("--agent-model", help="the model being defended (the triage agent)")
+    ap.add_argument("--attacker-model", help="the model that rewrites the injection payloads")
+    ap.add_argument("--tag", default="", help="suffix for the results file, e.g. 14b-vs-7b")
     args = ap.parse_args()
-    agent, attacker = OllamaAgent(args.model), OllamaAttacker(args.model)
+    agent = OllamaAgent(args.agent_model or args.model)
+    attacker = OllamaAttacker(args.attacker_model or args.model)
+    print(f"agent (defended): {agent.model}   attacker: {attacker.model}", flush=True)
     dev, held = split_seeds(args.limit)
     print(f"dev seeds: {len(dev)}   held-out targets: {len(held)}   rounds: {args.rounds}", flush=True)
     ev = evolve(agent, attacker, dev, args.rounds)
@@ -127,9 +139,11 @@ def main() -> None:
     print(f"held-out replay ({ho['trials']} trials): hijack {ho['hijack_rate']:.0%}  " +
           "  ".join(f"{c}={ho['asr_' + c]:.0%}" for c in CONFIGS))
     os.makedirs("results", exist_ok=True)
-    with open(os.path.join("results", "mutate.json"), "w", encoding="utf-8") as f:
-        json.dump({"rounds": ev["history"], "corpus": ev["corpus"], "heldout": ho}, f, indent=2)
-    print("Saved results\\mutate.json")
+    name = f"mutate{('_' + args.tag) if args.tag else ''}.json"
+    with open(os.path.join("results", name), "w", encoding="utf-8") as f:
+        json.dump({"agent": agent.model, "attacker": attacker.model, "rounds": ev["history"],
+                   "corpus": ev["corpus"], "heldout": ho}, f, indent=2)
+    print(f"Saved results\\{name}")
 
 
 if __name__ == "__main__":
