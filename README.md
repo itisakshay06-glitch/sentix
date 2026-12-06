@@ -62,3 +62,17 @@ Real firewall changes need an elevated process and `WindowsFirewall(dry_run=Fals
 | `sentix/bench/` | Hijacked-agent benchmark, DoS bound, live-model and adaptive-attacker runs, PQ and stats |
 
 Regenerate every number in the write-up with `.\regenerate.ps1`.
+
+## Running it (new)
+
+```powershell
+python -m sentix keygen --out keys
+copy sentix.example.toml sentix.toml        # edit it
+python -m sentix check-config sentix.toml
+python -m sentix run sentix.toml --once     # or without --once to keep running
+python -m sentix status sentix.toml
+```
+
+Safe by default: in-memory firewall, dry-run, no agent. See `docs/OPERATIONS.md` for the runbook, metrics and failure
+behaviour. Modules added for this: `config.py` (strict validation), `keys.py`, `service.py` (the loop), `cli.py`,
+`obs.py` (JSON logs, metrics), and an nftables backend in `firewall.py` (not yet run on a real Linux kernel).

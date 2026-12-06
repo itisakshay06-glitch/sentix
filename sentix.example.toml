@@ -1,0 +1,48 @@
+# Sentix example configuration.  Copy to sentix.toml and edit.
+#   python -m sentix keygen --out keys
+#   python -m sentix check-config sentix.toml
+#   python -m sentix run sentix.toml --once
+# Relative paths are resolved against the folder this file is in. Unknown keys are ERRORS (a typo must not
+# silently switch a protection off). Defaults are the safe ones.
+
+[paths]
+state_dir = "state"                       # audit log, signed checkpoints, ledger, state database, alert cursor
+alerts_db = "../security-log-monitor-main/security-log-monitor-main/SecurityMonitor/securitymonitor.db"  # opened read-only
+
+[signing]
+algorithm = "ml-dsa-65"                   # "ml-dsa-65" (recommended) or "hmac-sha256" (symmetric)
+secret_key_file = "keys/orchestrator.key"
+public_key_file = "keys/orchestrator.pub"
+
+[firewall]
+backend = "memory"                        # "memory" (nothing real), "windows", or "nftables" (Linux)
+dry_run = true                            # real changes need dry_run = false: test in a disposable VM first
+health_probes = []                        # e.g. ["10.0.0.1:443"]: must still connect after a block, or it is rolled back
+
+[policy]
+protected = ["127.0.0.0/8", "::1/128"]    # NEVER blocked: add your gateway, DNS and admin networks
+max_blocks_per_hour = 20
+reserved_fraction = 0.5                   # share of the budget only high/critical alerts may use
+default_block_ttl_s = 3600                # every block expires; permanent blocks are not allowed
+# Rules whose source address can be forged get their own tiny budget and short blocks:
+max_spoofable_blocks_per_hour = 3
+spoofable_block_ttl_s = 300
+
+[agent]
+kind = "none"                             # "none" | "ollama" | "anthropic" (needs ANTHROPIC_API_KEY in the environment)
+model = ""
+
+[guard]
+taint = true                              # the agent's IP must equal the detector's IP
+judge = "severity"                        # "none" | "severity" | "llm"
+capability_ttl_s = 300
+
+[service]
+poll_seconds = 5
+sweep_seconds = 30                        # how often expired blocks are removed
+drift_seconds = 300                       # how often the firewall is compared with the audited desired state
+drift_repair = false                      # report drift only; set true to remove unexpected sentix rules
+checkpoint_seconds = 3600                 # signed audit checkpoints (copy the .ckpt file off the machine)
+metrics_port = 0                          # 0 = off; otherwise Prometheus text on 127.0.0.1:<port>/metrics
+budget_warn = 0.8
+alert_batch = 50

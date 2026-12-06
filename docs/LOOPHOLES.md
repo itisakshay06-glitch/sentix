@@ -32,3 +32,10 @@ Also found while fixing: the new state store re-set SQLite's WAL mode on every c
 | # | Loophole | Impact | Ease | Fix | Status |
 |---|---|---|---|---|---|
 | 8 | **Fence escape and invisible text.** The untrusted log sat inside `<untrusted_log>` tags that were never escaped, so an attacker could close the fence and forge "trusted" fields; Unicode tag characters could hide instructions from a human reviewer but not from the model. | medium (Guard's capability binding limits the damage) | easy | `sanitize_untrusted`: strip control/format characters, neutralise angle brackets, cap length; trusted fields stripped of newlines | **fixed** (8 tests) |
+
+## Found while building the service (9, 10)
+
+| # | Loophole | Impact | Fix | Status |
+|---|---|---|---|---|
+| 9 | **A stuck model call stalled the whole pipeline.** In the first real end-to-end run one agent call never returned and every later alert waited behind it (observed: 20 minutes with the model idle). | high (availability) | hard wall-clock limit on every agent and judge call (`agent.timeout_seconds`); a timeout is a failed call, so no action is taken; counted in `sentix_model_timeouts_total` | **fixed** (tests/test_timeouts.py). Root cause of the stall itself not yet explained |
+| 10 | **Metric label injection.** A label value containing a newline or quote could add fake series to the metrics output; labels can carry attacker-influenced text. | medium | label values and names are restricted to plain printable characters | **fixed** (caught by a test before release) |

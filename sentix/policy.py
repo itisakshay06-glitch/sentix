@@ -64,6 +64,12 @@ class Policy:
         if isinstance(ttl, bool) or not isinstance(ttl, (int, float)) or not (0 < ttl <= MAX_BLOCK_TTL_S):
             raise ValueError(f"default_block_ttl_s must be in (0, {MAX_BLOCK_TTL_S}] seconds; blocks cannot be permanent")
 
+    def budget_utilization(self, now: float | None = None) -> float:
+        """Fraction (0..1+) of the hourly block budget currently used. Operators alert on this."""
+        now = time.time() if now is None else now
+        used = sum(1 for e in self._recent if now - e[0] < 3600)
+        return used / max(self.max_blocks_per_hour, 1)
+
     def is_spoofable(self, ctx) -> bool:
         return ctx is not None and ctx.rule.strip().lower() in {r.lower() for r in self.spoofable_rules}
 

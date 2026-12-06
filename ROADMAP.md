@@ -57,3 +57,15 @@ Work proceeds top to bottom. A step is done only when its exit criterion is met.
 - [x] qwen2.5:14b downloaded; 14B-attacker-vs-7B-agent study launched (result in `docs/WRITEUP.md` 3.9 when finished)
 - [x] Jenkins `sentix` job created and green
 - [x] 14B attacker vs 7B agent: first real hijack (1/6 seeds, round 2, an `unblock_ip` via a fake incident notice); Guard stopped it (token is block-only). Evidence in `docs/evidence/`
+
+## Service round (what was missing for it to actually run)
+- [x] `python -m sentix` CLI: keygen, check-config, run, status, checkpoint
+- [x] Strict config (`sentix.example.toml`); keys with no built-in/demo keys (`keys.py`); a BOM from Windows editors is accepted
+- [x] Service loop wiring intake, agent, Guard, expiry, drift, checkpoints (`service.py`); cursor survives restarts
+- [x] JSON logs (never the raw alert text) and Prometheus metrics on 127.0.0.1 (`obs.py`); budget-exhaustion warning
+- [x] Hard time limit on agent and judge calls (found by a real run: one stuck call stalled the pipeline)
+- [x] Linux `nftables` backend (dry-run and parsing tested; NOT run on a real kernel)
+- [x] Exhaustive verification of the real capability/policy code over a closed universe + mutation check (7/7 caught)
+- [ ] Z3 proof: blocked by Windows Application Control on this machine (see `docs/FORMAL.md`)
+- [ ] nftables on a real Linux kernel; key rotation automation; separate orchestrator/executor; installer or Windows service
+- [ ] LLM-judge evaluation; agent hardening comparison; real alert-stream budget study (see `docs/NEXT_PROMPT.md`)
